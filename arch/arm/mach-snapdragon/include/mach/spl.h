@@ -20,5 +20,6 @@ int qcom_spl_ddr_training_restore(void);
 int qcom_spl_ddr_training_save(u64 address, u32 size);
 u64 qcom_spl_get_tos_fdt_address(void);
 void qcom_spl_board_fixup_bl31_params_v2(struct bl_params *bl_params);
+bool qcom_spl_soc_is_ramdump_cookie_set(void);
 
 #endif /* __SPL_H__ */

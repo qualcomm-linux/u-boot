@@ -9,6 +9,7 @@
 #include <cpu_func.h>
 #include <errno.h>
 #include <fdt_support.h>
+#include <image.h>
 #include <linux/kernel.h>
 #include <linux/string.h>
 #include <linux/types.h>
@@ -212,4 +213,66 @@ int qcom_spl_invoke_qclib(void)
 	}
 
 	return qcom_spl_soc_post_qclib_routine(&if_tbl);
+}
+
+int qclib_rerun(void)
+{
+	int ret;
+	int images_node;
+	int qclib_node;
+	int ramdump_node;
+	const void *fit;
+	struct interface_table if_tbl;
+	u64 entry_point;
+	ulong ramdump_load_addr = 0;
+
+	fit = (const void *)CONFIG_SPL_LOAD_FIT_ADDRESS;
+
+	ret = qclib_find_fit_nodes(fit, &images_node, &qclib_node);
+	if (ret)
+		return ret;
+
+	ramdump_node = fdt_subnode_offset(fit, images_node, "ramdump_1");
+	if (ramdump_node < 0) {
+		pr_err("Failed to find ramdump_1 node in FIT\n");
+		return -ENOENT;
+	}
+
+	ret = qcom_spl_get_fit_img_entry_point((void *)fit, qclib_node, &entry_point);
+	if (ret) {
+		pr_err("Failed to get qcom-lib-1 entry point (%d)\n", ret);
+		return ret;
+	}
+
+	if (fit_image_get_load(fit, ramdump_node, &ramdump_load_addr)) {
+		pr_err("Failed to get ramdump load address\n");
+		return -ENOENT;
+	}
+
+	ret = qclib_populate_interface_table(&if_tbl, fit, images_node);
+	if (ret)
+		return ret;
+
+	ret = qclib_add_iftbl_entry(&if_tbl, RAMDUMP_METADATA, ramdump_load_addr, 0);
+	if (ret)
+		return ret;
+
+	{
+		register void *x0 asm("x0") = &if_tbl;
+		register void *x1 asm("x1") = NULL;
+		register u64 x8 asm("x8") = entry_point;
+		u64 saved_x18;
+
+		asm volatile ("str x18, %1\n\t"
+			      "blr x8\n\t"
+			      "ldr x18, %1"
+			      : "+r" (x0), "=m" (saved_x18)
+			      : "r" (x1), "r" (x8)
+			      : "x2", "x3", "x4", "x5", "x6", "x7", "x9", "x10",
+				"x11", "x12", "x13", "x14", "x15", "x16", "x17",
+				"x19", "x20", "x21", "x22", "x23", "x24", "x25",
+				"x26", "x27", "x28", "x30", "cc", "memory");
+	}
+
+	return 0;
 }

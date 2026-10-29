@@ -7,6 +7,7 @@
 #include <cpu_func.h>
 #include <asm/io.h>
 #include <asm/sections.h>
+#include <asm/global_data.h>
 #include <asm/system.h>
 #include <asm/armv8/mmu.h>
 #include <dm/uclass.h>
@@ -179,6 +180,9 @@ int arm_reserve_mmu(void)
 
 #define SHIKRA_RPM_STAGING_ADDR			0x04690000
 #define SHIKRA_RPM_STAGING_SIZE			0x1363c
+
+#define SHIKRA_TCSR_BOOT_MISC_DETECT_ADDR	0x003d3000
+#define SHIKRA_TCSR_BOOT_MISC_DETECT_MASK	(BIT(4) | BIT(5))
 
 #define QCOM_SPL_FIT_IMG_PARTITION	"uefi_a"
 
@@ -473,6 +477,27 @@ void qcom_spl_soc_rpm_reset(void)
 int spl_check_board_image(struct spl_image_info *spl_image,
 			  const struct spl_boot_device *bootdev)
 {
+	int ret;
+	bool ramdump_cookie_set = false;
+
+	(void)spl_image;
+
+	if (!bootdev)
+		return -EINVAL;
+
+	if (IS_ENABLED(CONFIG_QCOM_SPL_RAMDUMP_ENABLE))
+		ramdump_cookie_set = qcom_spl_soc_is_ramdump_cookie_set();
+
+	if (ramdump_cookie_set) {
+		ret = qclib_rerun();
+		if (ret) {
+			pr_err("qclib_rerun() failed (%d)\n", ret);
+			return ret;
+		}
+
+		return 0;
+	}
+
 	qcom_spl_soc_rpm_reset();
 
 	return 0;
@@ -594,3 +619,12 @@ void qcom_spl_board_fixup_bl31_params_v2(struct bl_params *bl_params)
 		}
 	}
 }
+
+bool qcom_spl_soc_is_ramdump_cookie_set(void)
+{
+	return (readl(SHIKRA_TCSR_BOOT_MISC_DETECT_ADDR) &
+		SHIKRA_TCSR_BOOT_MISC_DETECT_MASK) != 0;
+}
+
+
+

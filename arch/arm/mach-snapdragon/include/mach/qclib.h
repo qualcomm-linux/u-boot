@@ -11,6 +11,7 @@
 #define IF_TABLE_VERSION		0x1
 #define QCSDI				"qcsdi"
 #define QCLIB_LOG_BUFFER		"qclib_log_buffer"
+#define RAMDUMP_METADATA		"ramdump_metadata"
 
 /* interface_table.global_attributes bits */
 #define QCLIB_GA_ENABLE_UART_LOGGING	BIT(0)
@@ -95,5 +96,6 @@ int qcom_spl_soc_post_qclib_routine(struct interface_table *if_tbl);
 int qclib_populate_interface_table(struct interface_table *if_tbl,
 				   const void *fit, int images_node);
 int qcom_spl_invoke_qclib(void);
+int qclib_rerun(void);
 
 #endif /* __QCLIB_H__ */
