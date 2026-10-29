@@ -513,11 +513,21 @@ int __weak board_fit_config_name_match(const char *name)
 			printf("Selected FIT Config: %s\n", name);
 			return 0;
 		}
-	} else {
-		if (!strcmp(name, "post-ddr")) {
-			printf("Selected FIT Config: %s\n", name);
+
+		return -EINVAL;
+	}
+
+	if (IS_ENABLED(CONFIG_QCOM_SPL_RAMDUMP_ENABLE) &&
+	    qcom_spl_soc_is_ramdump_cookie_set()) {
+		if (!strcmp(name, "post-ddr-ramdump"))
 			return 0;
-		}
+
+		return -EINVAL;
+	}
+
+	if (!strcmp(name, "post-ddr")) {
+		printf("Selected FIT Config: %s\n", name);
+		return 0;
 	}
 
 	return -EINVAL;
@@ -567,4 +577,9 @@ void __weak board_init_f(ulong dummy)
 fail:
 	if (ret)
 		reset_cpu();
+}
+
+bool __weak qcom_spl_soc_is_ramdump_cookie_set(void)
+{
+	return false;
 }

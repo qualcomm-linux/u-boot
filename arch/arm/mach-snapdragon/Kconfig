@@ -213,6 +213,15 @@ config QCOM_SPL_BOOTIMEM_DDR_TRAINING_SIZE
 
 endif # QCOM_DDR_TRAINING_SUPPORTED
 
+config QCOM_SPL_RAMDUMP_ENABLE
+	bool "Enable post-DDR ramdump stage in SPL"
+	depends on SPL
+	help
+	  Enable the optional post-DDR ramdump collection stage in Qualcomm
+	  SPL flows that support a second QCLIB invocation. Boards can use
+	  this to gate stage-2 interface-table population and a second
+	  qcom_spl_invoke_qclib() call in their SPL flow.
+
 choice
 	prompt "Qualcomm boot0.h workaround"
 	optional
