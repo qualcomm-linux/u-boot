@@ -38,16 +38,16 @@ int ufshcd_mcq_alloc(struct ufs_hba *hba)
 	hba->mcq_depth = UFSHCD_MCQ_DEPTH;
 
 	hba->mcq_sqe_base = memalign(1024,
-		ALIGN(sizeof(struct utp_transfer_req_desc) * hba->mcq_depth,
-		      ARCH_DMA_MINALIGN));
+				     ALIGN(sizeof(struct utp_transfer_req_desc) * hba->mcq_depth,
+					   ARCH_DMA_MINALIGN));
 	if (!hba->mcq_sqe_base) {
 		dev_err(hba->dev, "MCQ SQ ring allocation failed\n");
 		return -ENOMEM;
 	}
 
 	hba->mcq_cqe_base = memalign(1024,
-		ALIGN(sizeof(struct cq_entry) * hba->mcq_depth,
-		      ARCH_DMA_MINALIGN));
+				     ALIGN(sizeof(struct cq_entry) * hba->mcq_depth,
+					   ARCH_DMA_MINALIGN));
 	if (!hba->mcq_cqe_base) {
 		dev_err(hba->dev, "MCQ CQ ring allocation failed\n");
 		return -ENOMEM;
@@ -60,7 +60,7 @@ int ufshcd_mcq_alloc(struct ufs_hba *hba)
 	ufshcd_cache_flush(hba->mcq_sqe_base,
 			   sizeof(struct utp_transfer_req_desc) * hba->mcq_depth);
 	ufshcd_cache_flush(hba->mcq_cqe_base,
-			    sizeof(struct cq_entry) * hba->mcq_depth);
+			   sizeof(struct cq_entry) * hba->mcq_depth);
 
 	return 0;
 }
@@ -78,9 +78,9 @@ int ufshcd_mcq_make_operational(struct ufs_hba *hba)
 	}
 
 	sqe_dma_addr = dev_phys_to_bus(hba->dev,
-			(phys_addr_t)(uintptr_t)hba->mcq_sqe_base);
+				       (phys_addr_t)(uintptr_t)hba->mcq_sqe_base);
 	cqe_dma_addr = dev_phys_to_bus(hba->dev,
-			(phys_addr_t)(uintptr_t)hba->mcq_cqe_base);
+				       (phys_addr_t)(uintptr_t)hba->mcq_cqe_base);
 
 	qsize = hba->mcq_depth * MCQ_ENTRY_SIZE_IN_DWORD - 1;
 
@@ -152,7 +152,7 @@ int ufshcd_mcq_send_command(struct ufs_hba *hba, unsigned int task_tag)
 	} while (cq_tail_slot == hba->mcq_cq_head_slot);
 
 	ufshcd_cache_invalidate(&hba->mcq_cqe_base[hba->mcq_cq_head_slot],
-				 sizeof(struct cq_entry));
+				sizeof(struct cq_entry));
 	hba->mcq_last_ocs = hba->mcq_cqe_base[hba->mcq_cq_head_slot].overall_status;
 
 	/* Log the first completed command once, for bring-up visibility */
