@@ -1,0 +1,12 @@
+U-Boot UFS Multi-Circular Queue (MCQ) opt-in property
+
+"enable-mcq" is a boolean property on a UFS host controller node,
+read with dev_read_bool() in drivers/ufs/ufs-uclass.c.
+
+This is a U-Boot-only property.
+
+When present on a controller that also advertises MASK_MCQ_SUPPORT
+and has vendor glue for the mcq_config_resource hba_ops hook, the UFS
+core driver uses UFSHCI 4.0 Multi-Circular Queue mode instead of the
+legacy Single Doorbell (SDB) path. Omit the property, or leave it on
+a controller without MCQ support, to keep using SDB.
