@@ -124,6 +124,14 @@ config SPL_CLK_QCOM_MILOS
 	  SPL variant of CLK_QCOM_MILOS.
 	  See the help of CLK_QCOM_MILOS for details.
 
+config CLK_QCOM_NORD
+	bool "Qualcomm Nord GCC"
+	select CLK_QCOM
+	help
+	  Say Y here to enable support for the Global Clock Controller
+	  on the Snapdragon Nord SoC. This driver supports the clocks
+	  and resets exposed by the GCC hardware block.
+
 config SPL_CLK_QCOM_NORD
 	bool "Qualcomm Nord GCC in SPL"
 	depends on SPL_CLK
