@@ -39,6 +39,7 @@ struct geni_se_plat {
 };
 
 static int qcom_geni_fw_initialise(void);
+static int qcom_geni_get_fw(struct geni_se_plat *plat, void **fwp);
 
 /**
  * geni_enable_interrupts() Enable interrupts.
@@ -425,8 +426,13 @@ int qcom_geni_load_firmware(phys_addr_t qup_base,
 	/* The firmware blob is the private data of the GENI wrapper (parent) */
 	fw = dev_get_priv(dev->parent);
 	if (!fw) {
-		dev_err(dev, "QUP firmware not available\n");
-		return -ENOENT;
+		/* Not loaded yet: this SE is probed before EVT_LAST_STAGE_INIT */
+		ret = qcom_geni_get_fw(dev_get_plat(dev->parent), &fw);
+		if (ret) {
+			dev_err(dev, "QUP firmware not available\n");
+			return ret;
+		}
+		dev_set_priv(dev->parent, fw);
 	}
 
 	if (IS_ELF(*(Elf32_Ehdr *)fw)) {
@@ -487,24 +493,70 @@ static int geni_se_of_to_plat(struct udevice *dev)
 
 #define QUPFW_PART_TYPE_GUID "21d1219f-2ed1-4ab4-930a-41a16ae75f7f"
 
+/*
+ * Return true if @dev sits behind a GENI SE that has no firmware yet, e.g. the
+ * MTD block device of a SPI flash on such a GENI SPI bus. Probing it probes
+ * that SE, which may be the very SE that is waiting for this firmware.
+ *
+ * A SE that already has firmware (loaded before U-Boot) never searches for
+ * it, so storage behind it is safe to probe as long as its probe path does
+ * not depend on another GENI SE.
+ */
+static bool is_behind_unloaded_geni_se(struct udevice *dev)
+{
+	struct udevice *se;
+	fdt_addr_t base;
+	u32 proto;
+
+	for (se = dev->parent; se && se->parent; se = se->parent) {
+		if (se->parent->driver != DM_DRIVER_GET(geni_se_qup))
+			continue;
+
+		base = dev_read_addr(se);
+		if (base == FDT_ADDR_T_NONE)
+			return true;
+
+		proto = readl(base + GENI_FW_REVISION_RO);
+		proto &= FW_REV_PROTOCOL_MSK;
+		proto >>= FW_REV_PROTOCOL_SHFT;
+
+		return proto == GENI_SE_INVALID_PROTO;
+	}
+
+	return false;
+}
+
 static int find_qupfw_part(struct udevice **blk_dev, struct disk_partition *part_info)
 {
 	struct blk_desc *desc;
+	struct udevice *dev;
+	struct uclass *uc;
 	int ret, partnum;
 
-	uclass_foreach_dev_probe(UCLASS_BLK, *blk_dev) {
-		if (device_get_uclass_id(*blk_dev) != UCLASS_BLK)
+	/*
+	 * Do not let the iterator probe every block device. This can run from
+	 * a GENI SE probe; probing a block device behind that SE re-enters the
+	 * half-probed SE, and the failed child probe frees state the outer
+	 * probe still uses.
+	 */
+	uclass_id_foreach_dev(UCLASS_BLK, dev, uc) {
+		if (is_behind_unloaded_geni_se(dev))
 			continue;
 
-		desc = dev_get_uclass_plat(*blk_dev);
+		if (device_probe(dev))
+			continue;
+
+		desc = dev_get_uclass_plat(dev);
 		if (!desc || desc->part_type == PART_TYPE_UNKNOWN)
 			continue;
 		for (partnum = 1;; partnum++) {
 			ret = part_get_info(desc, partnum, part_info);
 			if (ret)
 				break;
-			if (!strcmp(part_info->type_guid, QUPFW_PART_TYPE_GUID))
+			if (!strcmp(part_info->type_guid, QUPFW_PART_TYPE_GUID)) {
+				*blk_dev = dev;
 				return 0;
+			}
 		}
 	}
 
@@ -554,45 +606,32 @@ static int probe_children_load_firmware(struct udevice *dev)
 
 #define MAX_FW_BUF_SIZE (128 * 1024)
 
-/*
- * Load firmware for QCOM GENI peripherals from the dedicated partition on storage and bind/probe
- * all the peripheral devices that need firmware to be loaded.
- */
-static int qcom_geni_fw_initialise(void)
-{
-	debug("Loading firmware for QCOM GENI SE\n");
-	struct udevice *geni_wrapper, *blk_dev;
-	struct disk_partition part_info;
-	int ret;
-	void *fw_buf;
-	size_t fw_size = MAX_FW_BUF_SIZE;
-	struct geni_se_plat *plat;
+static void *qup_fw_buf;
 
-	/* Find the first GENI SE wrapper that needs fw loading */
-	for (uclass_first_device(UCLASS_MISC, &geni_wrapper);
-	     geni_wrapper;
-	     uclass_next_device(&geni_wrapper)) {
-		if (device_get_uclass_id(geni_wrapper) == UCLASS_MISC &&
-		    !strcmp(geni_wrapper->driver->name, "geni-se-qup")) {
-			plat = dev_get_plat(geni_wrapper);
-			if (plat->need_firmware_load)
-				break;
-		}
-	}
-	if (!geni_wrapper) {
-		pr_err("GENI SE wrapper not found\n");
-		return 0;
-	}
+/*
+ * Get the firmware for the GENI SEs. It is read from the dedicated partition on storage on the
+ * first call and the same buffer is returned to all GENI SE wrappers after that.
+ */
+static int qcom_geni_get_fw(struct geni_se_plat *plat, void **fwp)
+{
+	struct udevice *blk_dev;
+	struct disk_partition part_info;
+	void *fw_buf;
+	size_t fw_size;
+	int ret;
+
+	if (qup_fw_buf)
+		goto done;
 
 	if (plat->is_mini_core) {
-		fw_buf = qup_mini_cores;
-		goto mini_core;
+		qup_fw_buf = qup_mini_cores;
+		goto done;
 	}
 
 	ret = find_qupfw_part(&blk_dev, &part_info);
 	if (ret) {
 		pr_err("QUP firmware partition not found\n");
-		return 0;
+		return -ENOENT;
 	}
 
 	if (part_info.size * part_info.blksz > MAX_FW_BUF_SIZE) {
@@ -612,10 +651,50 @@ static int qcom_geni_fw_initialise(void)
 	if (ret < 0) {
 		pr_err("Failed to read firmware from partition\n");
 		free(fw_buf);
+		return -EIO;
+	}
+
+	qup_fw_buf = fw_buf;
+done:
+	*fwp = qup_fw_buf;
+
+	return 0;
+}
+
+/*
+ * Load firmware for QCOM GENI peripherals from the dedicated partition on storage and bind/probe
+ * all the peripheral devices that need firmware to be loaded.
+ */
+static int qcom_geni_fw_initialise(void)
+{
+	debug("Loading firmware for QCOM GENI SE\n");
+	struct udevice *geni_wrapper;
+	int ret;
+	void *fw_buf;
+	struct geni_se_plat *plat;
+
+	/* Find the first GENI SE wrapper that needs fw loading */
+	for (uclass_first_device(UCLASS_MISC, &geni_wrapper);
+	     geni_wrapper;
+	     uclass_next_device(&geni_wrapper)) {
+		if (device_get_uclass_id(geni_wrapper) == UCLASS_MISC &&
+		    !strcmp(geni_wrapper->driver->name, "geni-se-qup")) {
+			plat = dev_get_plat(geni_wrapper);
+			if (plat->need_firmware_load)
+				break;
+		}
+	}
+	if (!geni_wrapper) {
+		pr_err("GENI SE wrapper not found\n");
 		return 0;
 	}
 
-mini_core:
+	ret = qcom_geni_get_fw(plat, &fw_buf);
+	if (ret == -ENOENT || ret == -EIO)
+		return 0;
+	if (ret)
+		return ret;
+
 	/*
 	 * OK! Firmware is loaded, now bind and probe remaining children. They will attempt to load
 	 * firmware during probe. Do this for each GENI SE wrapper that needs firmware loading.
