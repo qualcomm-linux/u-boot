@@ -672,12 +672,15 @@ static void xgmac_select_chan_regs(struct xgmac_priv *xgmac)
  */
 static void xgmac_dump_c45_link(struct phy_device *phydev)
 {
+	/* Gaps are explicitly NULL; the loop below falls back to no name */
 	static const char * const mmd_name[] = {
+		[0]			= NULL,
 		[MDIO_MMD_PMAPMD]	= "PMA/PMD",
 		[MDIO_MMD_WIS]		= "WIS",
 		[MDIO_MMD_PCS]		= "PCS",
 		[MDIO_MMD_PHYXS]	= "PHY XS",
 		[MDIO_MMD_DTEXS]	= "DTE XS",
+		[MDIO_MMD_TC]		= NULL,
 		[MDIO_MMD_AN]		= "AN",
 	};
 	u32 mask = phydev->mmds & MDIO_DEVS_LINK;
@@ -3227,7 +3230,7 @@ static int xgmac_recv(struct udevice *dev, int flags, uchar **packetp)
 		if (length >= XGMAC_RX_FULL_FRAME_MIN)
 			xgmac_rx_full_frames++;
 	}
-	if (length >= 14 && *packetp && ((u8 *)*packetp)[12] == 0x08 &&
+	if (length >= 14 && ((u8 *)*packetp)[12] == 0x08 &&
 	    ((u8 *)*packetp)[13] == 0x06)
 		xgmac_rx_arp_frames++;
 
