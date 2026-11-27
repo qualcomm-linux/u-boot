@@ -251,9 +251,11 @@ static const char *qcom_silent_boot_mode_cmdline_arg(void)
 static void qcom_cmdline_set_arg(char *cmdline, size_t cmdline_size,
 				  const char *arg, const char *val)
 {
+	int pos;
 	int ret;
 
-	ret = cmdline_set_arg(cmdline, cmdline_size, cmdline, arg, val, NULL);
+	/* @pos is only written when reading an arg, but never pass NULL */
+	ret = cmdline_set_arg(cmdline, cmdline_size, cmdline, arg, val, &pos);
 	if (ret < 0)
 		log_warning("failed to set cmdline arg '%s': %d\n", arg, ret);
 }
