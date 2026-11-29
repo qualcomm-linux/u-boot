@@ -45,9 +45,27 @@
 #define AR803x_CLK_25M_DR_HALF		1
 #define AR803x_CLK_25M_DR_QUARTER	2
 
-#define AR8021_PHY_ID 0x004dd040
-#define AR8031_PHY_ID 0x004dd074
-#define AR8035_PHY_ID 0x004dd072
+#define AR8021_PHY_ID			0x004dd040
+#define AR8031_PHY_ID			0x004dd074
+#define AR8035_PHY_ID			0x004dd072
+#define QCA8081_PHY_ID			0x004dd101
+
+#define AT803X_SPECIFIC_STATUS		0x11
+#define AT803X_SS_DUPLEX		BIT(13)
+#define AT803X_SS_SPEED_DUPLEX_RESOLVED	BIT(11)
+#define QCA808X_SS_SPEED_MASK		GENMASK(9, 7)
+#define QCA808X_SS_SPEED_10		0
+#define QCA808X_SS_SPEED_100		1
+#define QCA808X_SS_SPEED_1000		2
+#define QCA808X_SS_SPEED_2500		4
+
+/* MMD 7 */
+#define QCA808X_PHY_MMD7_CHIP_TYPE	0x901d
+#define QCA808X_PHY_CHIP_TYPE_1G	BIT(0)
+
+/* MMD 1 of the SerDes, at the PHY address plus one (clause 45 device) */
+#define QCA8081_PHY_SERDES_MMD1_FIFO_CTRL	0x9072
+#define QCA8081_PHY_FIFO_RSTN			BIT(11)
 
 struct ar803x_priv {
 	int flags;
@@ -332,6 +350,153 @@ static int ar803x_config(struct phy_device *phydev)
 	return 0;
 }
 
+/*
+ * Detect the 1G-only variant early so phydev->supported/advertising do not
+ * claim 2.5G before .config() runs. The check is repeated in .config() since
+ * phy_set_supported() may have rewritten supported in the meantime.
+ */
+static int qca8081_probe(struct phy_device *phydev)
+{
+	int val;
+
+	val = phy_read_mmd(phydev, MDIO_MMD_AN, QCA808X_PHY_MMD7_CHIP_TYPE);
+	if (val < 0)
+		return 0;
+
+	if (val & QCA808X_PHY_CHIP_TYPE_1G) {
+		phydev->supported &= ~SUPPORTED_2500baseX_Full;
+		phydev->advertising &= ~SUPPORTED_2500baseX_Full;
+	}
+
+	return 0;
+}
+
+static int qca8081_config(struct phy_device *phydev)
+{
+	bool adv_2500 = phydev->supported & SUPPORTED_2500baseX_Full;
+	int val, changed, ret;
+
+	/* The 1G variant of the chip reports 2.5G in its PMA abilities too */
+	val = phy_read_mmd(phydev, MDIO_MMD_AN, QCA808X_PHY_MMD7_CHIP_TYPE);
+	if (val < 0)
+		return val;
+
+	if (val & QCA808X_PHY_CHIP_TYPE_1G) {
+		phydev->supported &= ~SUPPORTED_2500baseX_Full;
+		phydev->advertising &= ~SUPPORTED_2500baseX_Full;
+		adv_2500 = false;
+	}
+
+	changed = phy_modify_mmd_changed(phydev, MDIO_MMD_AN,
+					 MDIO_AN_10GBT_CTRL,
+					 MDIO_AN_10GBT_CTRL_ADV2_5G,
+					 adv_2500 ? MDIO_AN_10GBT_CTRL_ADV2_5G : 0);
+	if (changed < 0)
+		return changed;
+
+	/*
+	 * With autoneg disabled, genphy_config_aneg() falls back to
+	 * genphy_setup_forced(), which only encodes 10/100/1000 in MII_BMCR.
+	 * Forcing 2.5G requires programming the PMA control/type registers as
+	 * Linux does; U-Boot has no C45 forced-mode helper, so forced 2.5G is
+	 * not supported and autoneg must be used.
+	 */
+	ret = genphy_config_aneg(phydev);
+	if (ret)
+		return ret;
+
+	if (changed)
+		return genphy_restart_aneg(phydev);
+
+	return 0;
+}
+
+/*
+ * The SerDes is a clause 45 device at the PHY address + 1; this register
+ * lives in its MMD1. The access below is a direct C45 transaction and
+ * therefore requires a C45-capable MDIO controller (the Qualcomm EQoS
+ * MDIO is). Buses that only implement clause 22 cannot reach it and must
+ * not be used with this PHY for the FIFO workaround.
+ */
+static void qca8081_serdes_fifo_reset(struct phy_device *phydev)
+{
+	struct mii_dev *bus = phydev->bus;
+	int val;
+
+	val = bus->read(bus, phydev->addr + 1, MDIO_MMD_PMAPMD,
+			QCA8081_PHY_SERDES_MMD1_FIFO_CTRL);
+	if (val < 0) {
+		dev_warn(phydev->dev,
+			 "failed to read SerDes FIFO ctrl: %d\n", val);
+		return;
+	}
+
+	if (phydev->link)
+		val |= QCA8081_PHY_FIFO_RSTN;
+	else
+		val &= ~QCA8081_PHY_FIFO_RSTN;
+
+	val = bus->write(bus, phydev->addr + 1, MDIO_MMD_PMAPMD,
+			 QCA8081_PHY_SERDES_MMD1_FIFO_CTRL, val);
+	if (val < 0)
+		dev_warn(phydev->dev,
+			 "failed to write SerDes FIFO ctrl: %d\n", val);
+}
+
+/*
+ * The host interface follows the copper speed: 2500BASE-X at 2.5G, SGMII
+ * below. The FIFO between the PHY and its SerDes is held in reset while
+ * the link is down.
+ */
+static int qca8081_startup(struct phy_device *phydev)
+{
+	int ss, ret;
+
+	phydev->speed  = 0;
+	phydev->duplex = -1;
+
+	ret = genphy_update_link(phydev);
+	if (ret)
+		goto out;
+
+	ss = phy_read(phydev, MDIO_DEVAD_NONE, AT803X_SPECIFIC_STATUS);
+	if (ss < 0) {
+		ret = ss;
+		goto out;
+	}
+
+	if (ss & AT803X_SS_SPEED_DUPLEX_RESOLVED) {
+		switch (FIELD_GET(QCA808X_SS_SPEED_MASK, ss)) {
+		case QCA808X_SS_SPEED_10:
+			phydev->speed = SPEED_10;
+			break;
+		case QCA808X_SS_SPEED_100:
+			phydev->speed = SPEED_100;
+			break;
+		case QCA808X_SS_SPEED_1000:
+			phydev->speed = SPEED_1000;
+			break;
+		case QCA808X_SS_SPEED_2500:
+			phydev->speed = SPEED_2500;
+			break;
+		}
+		phydev->duplex = ss & AT803X_SS_DUPLEX ? DUPLEX_FULL
+						       : DUPLEX_HALF;
+	} else {
+		phydev->link = 0;
+	}
+
+	if (phydev->link)
+		phydev->interface = phydev->speed == SPEED_2500
+				    ? PHY_INTERFACE_MODE_2500BASEX
+				    : PHY_INTERFACE_MODE_SGMII;
+
+out:
+	qca8081_serdes_fifo_reset(phydev);
+
+	return ret;
+}
+
 U_BOOT_PHY_DRIVER(AR8021) = {
 	.name = "AR8021",
 	.uid = AR8021_PHY_ID,
@@ -359,5 +524,16 @@ U_BOOT_PHY_DRIVER(AR8035) = {
 	.features = PHY_GBIT_FEATURES,
 	.config = ar803x_config,
 	.startup = genphy_startup,
+	.shutdown = genphy_shutdown,
+};
+
+U_BOOT_PHY_DRIVER(QCA8081) = {
+	.name = "QCA8081",
+	.uid = QCA8081_PHY_ID,
+	.mask = 0xffffffff,
+	.features = PHY_GBIT_FEATURES | SUPPORTED_2500baseX_Full,
+	.probe = qca8081_probe,
+	.config = qca8081_config,
+	.startup = qca8081_startup,
 	.shutdown = genphy_shutdown,
 };
