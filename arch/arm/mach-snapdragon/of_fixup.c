@@ -18,6 +18,7 @@
 
 #define pr_fmt(fmt) "of_fixup: " fmt
 
+#include <asm/system.h>
 #include <dt-bindings/input/linux-event-codes.h>
 #include <dm/of_access.h>
 #include <dm/of.h>
@@ -260,6 +261,38 @@ static void add_optee_node(struct device_node *root)
 	}
 }
 
+/*
+ * The APSS watchdog is marked "reserved" on SoCs where Gunyah hypervisor owns it.
+ * Once Gunyah has been exited it is free for U-Boot to use.
+ */
+static void fixup_wdt_node(struct device_node *root)
+{
+	struct device_node *np = NULL;
+	const char *status;
+	int ret;
+
+	if (!IS_ENABLED(CONFIG_QCOM_EL2_GUNYAH_EXIT_SUPPORT))
+		return;
+
+	while ((np = of_find_compatible_node(np, NULL, "qcom,kpss-wdt"))) {
+		status = of_get_property(np, "status", NULL);
+		if (!status || strcmp(status, "reserved"))
+			continue;
+
+		if (current_el() != 2) {
+			log_warning("Gunyah exit failed, %s left reserved\n",
+				    np->name);
+			return;
+		}
+
+		ret = of_write_prop(np, "status", strlen("okay") + 1, "okay");
+		if (ret)
+			log_warning("Failed to enable %s: %d\n", np->name, ret);
+		else
+			debug("Enabled %s (running at EL2)\n", np->full_name);
+	}
+}
+
 #define time_call(func, ...) \
 	do { \
 		u64 start = timer_get_us(); \
@@ -272,6 +305,7 @@ static int qcom_of_fixup_nodes(void * __maybe_unused ctx, struct event *event)
 	struct device_node *root = event->data.of_live_built.root;
 
 	time_call(fixup_usb_nodes, root);
+	time_call(fixup_wdt_node, root);
 
 	if (CONFIG_IS_ENABLED(OPTEE) && is_optee_smc_api())
 		time_call(add_optee_node, root);
