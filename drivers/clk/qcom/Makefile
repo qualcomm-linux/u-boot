@@ -11,7 +11,6 @@ obj-$(CONFIG_$(PHASE_)CLK_QCOM_IPQ5210) += clock-ipq5210.o
 obj-$(CONFIG_$(PHASE_)CLK_QCOM_IPQ5424) += clock-ipq5424.o
 obj-$(CONFIG_$(PHASE_)CLK_QCOM_IPQ9574) += clock-ipq9574.o
 obj-$(CONFIG_$(PHASE_)CLK_QCOM_MILOS) += clock-milos.o
-obj-$(CONFIG_$(PHASE_)CLK_QCOM_NORD) += clock-nord-gcc.o
 obj-$(CONFIG_$(PHASE_)CLK_QCOM_NORD) += clock-nord-negcc.o
 obj-$(CONFIG_$(PHASE_)CLK_QCOM_NORD) += clock-nord-segcc.o
 obj-$(CONFIG_$(PHASE_)CLK_QCOM_NORD) += clock-nord-nwgcc.o
