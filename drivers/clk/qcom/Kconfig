@@ -174,23 +174,6 @@ config SPL_CLK_QCOM_NORD_SEGCC
 	  SPL variant of CLK_QCOM_NORD_SEGCC.
 	  See the help of CLK_QCOM_NORD_SEGCC for details.
 
-config CLK_QCOM_NORD_NWGCC
-	bool "Qualcomm Nord NWGCC"
-	select CLK_QCOM
-	help
-	  Say Y here to enable support for the North-West Global Clock
-	  Controller on the Snapdragon Nord SoC. This driver supports the
-	  camera, display, EVA, video, and GPU clocks and resets exposed by
-	  the NWGCC hardware block.
-
-config SPL_CLK_QCOM_NORD_NWGCC
-	bool "Qualcomm Nord NWGCC in SPL"
-	depends on SPL_CLK
-	select SPL_CLK_QCOM
-	help
-	  SPL variant of CLK_QCOM_NORD_NWGCC.
-	  See the help of CLK_QCOM_NORD_NWGCC for details.
-
 config CLK_QCOM_QCM2290
 	bool "Qualcomm QCM2290 GCC"
 	select CLK_QCOM
