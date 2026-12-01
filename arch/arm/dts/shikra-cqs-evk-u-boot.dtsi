@@ -11,6 +11,15 @@
 };
 
 / {
+	reboot-mode {
+		compatible = "nvmem-reboot-mode";
+		nvmem-cells = <&reboot_reason>;
+		nvmem-cell-names = "reboot-mode";
+
+		mode-bootloader = <0x02>;
+		mode-recovery   = <0x01>;
+	};
+
 	qcom_hwinfo: qcom-hwinfo {
 		compatible = "qcom,hwinfo";
 
@@ -66,6 +75,10 @@
 
 &rpmpd {
 	bootph-all;
+};
+
+&rng {
+	status = "disabled";
 };
 
 /*
@@ -227,6 +240,27 @@
 		port {
 			usb_2_dwc3_hs: endpoint {
 			};
+		};
+	};
+};
+
+/*
+ * CQS's PM4125 pmic@0 node (pm4125.dtsi) has no label like IQS's &pm8150_0,
+ * so reference it by path to add the same virtual NVMEM node for PON-based
+ * reboot reason storage.
+ */
+&{/soc@0/spmi@1c40000/pmic@0} {
+	nvram@800 {
+		compatible = "qcom,spmi-sdam";
+		reg = <0x800>;
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges = <0x00 0x800 0x100>;
+
+		/* Reboot reason cell at PON_SOFT_RB_SPARE (0x88F) */
+		reboot_reason: reboot-reason@8f {
+			reg = <0x8f 0x1>;
+			bits = <1 7>;
 		};
 	};
 };
