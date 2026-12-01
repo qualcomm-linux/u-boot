@@ -140,23 +140,6 @@ config SPL_CLK_QCOM_NORD
 	  SPL variant of CLK_QCOM_NORD.
 	  See the help of CLK_QCOM_NORD for details.
 
-config CLK_QCOM_NORD_NEGCC
-	bool "Qualcomm Nord NEGCC"
-	select CLK_QCOM
-	help
-	  Say Y here to enable support for the North-East Global Clock
-	  Controller on the Snapdragon Nord SoC. This driver supports the
-	  UFS, USB, and QUPv3 clocks and resets exposed by the NEGCC
-	  hardware block.
-
-config SPL_CLK_QCOM_NORD_NEGCC
-	bool "Qualcomm Nord NEGCC in SPL"
-	depends on SPL_CLK
-	select SPL_CLK_QCOM
-	help
-	  SPL variant of CLK_QCOM_NORD_NEGCC.
-	  See the help of CLK_QCOM_NORD_NEGCC for details.
-
 config CLK_QCOM_QCM2290
 	bool "Qualcomm QCM2290 GCC"
 	select CLK_QCOM
