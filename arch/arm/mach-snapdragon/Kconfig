@@ -65,6 +65,18 @@ config QCOM_FIT_MULTIDTB
 	  This allows U-Boot to select the appropriate device tree
 	  from a FIT image.
 
+config QCOM_DTB_SELECT
+	bool "Qualcomm board-variant DTB selection for U-Boot proper"
+	depends on MULTI_DTB_FIT
+	select QCOM_SMEM
+	help
+	  Picks the right DTB at runtime for boards that ship multiple
+	  hardware variants (e.g. Shikra IQS/CQS) from one U-Boot-proper
+	  binary, identified by an SMEM chip_id. Implements
+	  board_fit_config_name_match() to select from a CONFIG_MULTI_DTB_FIT
+	  appended FIT. SPL is unaffected. New boards add their chip_id/DTB-
+	  name pair to the shared table in qcom_dtb_select.c.
+
 config QCOM_HWDETECT
 	bool "Qualcomm Hardware Detection"
 	depends on QCOM_SMEM
