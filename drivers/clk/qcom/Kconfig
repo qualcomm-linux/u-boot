@@ -191,22 +191,6 @@ config SPL_CLK_QCOM_NORD_NWGCC
 	  SPL variant of CLK_QCOM_NORD_NWGCC.
 	  See the help of CLK_QCOM_NORD_NWGCC for details.
 
-config CLK_QCOM_NORD_TCSRCC
-	bool "Qualcomm Nord TCSRCC"
-	select CLK_QCOM
-	help
-	  Say Y here to enable support for the TCSR Clock Controller on the
-	  Snapdragon Nord SoC. This driver supports the CLKREF enable gates
-	  exposed by the TCSRCC hardware block.
-
-config SPL_CLK_QCOM_NORD_TCSRCC
-	bool "Qualcomm Nord TCSRCC in SPL"
-	depends on SPL_CLK
-	select SPL_CLK_QCOM
-	help
-	  SPL variant of CLK_QCOM_NORD_TCSRCC.
-	  See the help of CLK_QCOM_NORD_TCSRCC for details.
-
 config CLK_QCOM_QCM2290
 	bool "Qualcomm QCM2290 GCC"
 	select CLK_QCOM
