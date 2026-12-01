@@ -910,6 +910,65 @@ int is_valid_gpt_buf(struct blk_desc *desc, void *buf)
 	return 0;
 }
 
+/*
+ * Build-generated GPT images (e.g. Qualcomm ptool's gpt_both0.bin) are not
+ * sized for the actual disk: the last partition is a "grow" entry (size 0)
+ * and the backup GPT location / last usable LBA describe a nominal disk.
+ * Fit the table to this disk before it is written, otherwise the last
+ * partition ends up with size 0 (or the backup GPT is misplaced).
+ *
+ * Returns: 0 on success (buffer possibly modified), -1 if the table cannot
+ * fit on the disk.
+ */
+static int fixup_gpt_for_disk(struct blk_desc *desc, gpt_header *gpt_h,
+			      gpt_entry *gpt_e)
+{
+	u32 num = le32_to_cpu(gpt_h->num_partition_entries);
+	u32 esz = le32_to_cpu(gpt_h->sizeof_partition_entry);
+	u64 new_last = desc->lba - 2 - BLOCK_CNT(num * esz, desc);
+	gpt_entry *last = NULL;
+	u32 crc;
+	u32 i;
+
+	/* the last used entry in array order, as ABL's PatchGpt() picks it */
+	for (i = 0; i < num; i++) {
+		gpt_entry *e = (gpt_entry *)((u8 *)gpt_e + i * esz);
+		const u8 *g = (const u8 *)&e->partition_type_guid;
+		bool used = false;
+		int j;
+
+		for (j = 0; j < sizeof(e->partition_type_guid); j++)
+			used |= !!g[j];
+		if (!used)
+			break;
+
+		last = e;
+	}
+
+	if (last) {
+		if (le64_to_cpu(last->starting_lba) > new_last) {
+			log_err("GPT: last partition starts beyond disk\n");
+			return -1;
+		}
+		/* like ABL, always extend the last partition to the disk end */
+		printf("GPT: growing last partition to LBA %llu\n",
+		       (unsigned long long)new_last);
+		last->ending_lba = cpu_to_le64(new_last);
+	}
+
+	gpt_h->last_usable_lba = cpu_to_le64(new_last);
+	gpt_h->alternate_lba = cpu_to_le64(desc->lba - 1);
+
+	crc = efi_crc32((const unsigned char *)gpt_e, num * esz);
+	gpt_h->partition_entry_array_crc32 = cpu_to_le32(crc);
+	gpt_h->header_crc32 = 0;
+	crc = efi_crc32((const unsigned char *)gpt_h,
+			le32_to_cpu(gpt_h->header_size));
+	gpt_h->header_crc32 = cpu_to_le32(crc);
+
+	return 0;
+}
+
 int write_mbr_and_gpt_partitions(struct blk_desc *desc, void *buf)
 {
 	gpt_header *gpt_h;
@@ -929,6 +988,9 @@ int write_mbr_and_gpt_partitions(struct blk_desc *desc, void *buf)
 	gpt_e_blk_cnt = BLOCK_CNT((le32_to_cpu(gpt_h->num_partition_entries) *
 				   le32_to_cpu(gpt_h->sizeof_partition_entry)),
 				  desc);
+
+	if (fixup_gpt_for_disk(desc, gpt_h, gpt_e))
+		return -1;
 
 	/* write MBR */
 	lba = 0;	/* MBR is always at 0 */
