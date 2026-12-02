@@ -1042,8 +1042,10 @@ int qcom_smem_init(void)
 	num_regions = 1;
 
 	node = ofnode_by_compatible(ofnode_root(), "qcom,smem");
-	if (!ofnode_valid(node))
+	if (!ofnode_valid(node)) {
+		smem = NULL;
 		return -ENODEV;
+	}
 
 	if (ofnode_has_property(node, "memory-region")) {
 		ofnode_read_u32(node, "memory-region", &phandle);
@@ -1058,6 +1060,7 @@ int qcom_smem_init(void)
 	reg_size = ofnode_get_size(mem_node);
 	if (smem->regions[0].aux_base == FDT_ADDR_T_NONE) {
 		log_err("Failed to get base address\n");
+		smem = NULL;
 		return -EINVAL;
 	}
 	smem->regions[0].size = reg_size;
@@ -1065,6 +1068,7 @@ int qcom_smem_init(void)
 	ret = qcom_smem_map_toc(smem, &smem->regions[0]);
 	if (ret) {
 		log_err("Failed to map toc\n");
+		smem = NULL;
 		return ret;
 	}
 
@@ -1076,6 +1080,7 @@ int qcom_smem_init(void)
 	if (le32_to_cpu(header->initialized) != 1 ||
 	    le32_to_cpu(header->reserved)) {
 		log_err("SMEM is not initialized by SBL\n");
+		smem = NULL;
 		return -EINVAL;
 	}
 
@@ -1085,8 +1090,10 @@ int qcom_smem_init(void)
 	switch (version >> 16) {
 	case SMEM_GLOBAL_PART_VERSION:
 		ret = qcom_smem_set_global_partition(smem);
-		if (ret < 0)
+		if (ret < 0) {
+			smem = NULL;
 			return ret;
+		}
 		smem->item_count = qcom_smem_get_item_count(smem);
 		break;
 	case SMEM_GLOBAL_HEAP_VERSION:
@@ -1095,6 +1102,7 @@ int qcom_smem_init(void)
 		break;
 	default:
 		log_err("Unsupported SMEM version 0x%x\n", version);
+		smem = NULL;
 		return -EINVAL;
 	}
 
@@ -1102,6 +1110,7 @@ int qcom_smem_init(void)
 	ret = qcom_smem_enumerate_partitions(smem, SMEM_HOST_APPS);
 	if (ret < 0 && ret != -ENOENT) {
 		log_err("Failed to enumerate partitions\n");
+		smem = NULL;
 		return ret;
 	}
 

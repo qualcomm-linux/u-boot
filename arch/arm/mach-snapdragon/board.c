@@ -13,6 +13,7 @@
 #include <asm/psci.h>
 #include <dm/ofnode.h>
 #include <blk.h>
+#include <boot_fit.h>
 #include <env.h>
 #include <fdtdec.h>
 #include <fdt_support.h>
@@ -103,6 +104,38 @@ int board_fdt_blob_setup(void **fdtp)
 	int ret = -ENODATA;
 
 	internal_fdt = (struct fdt_header *)*fdtp;
+
+	/*
+	 * *fdtp is still the raw appended FIT here - setup_multi_dtb_fit()
+	 * (which resolves it via board_fit_config_name_match()) only runs
+	 * later in fdtdec_setup(). A FIT passes fdt_check_header() like a
+	 * real DTB, so without this it would reach qcom_parse_memory() below
+	 * as one and panic (no /memory or qcom,smem node).
+	 *
+	 * The real variant isn't known yet (that needs SMEM, which needs a
+	 * resolved DT), so board_fit_config_name_match() fails for every
+	 * candidate and locate_dtb_in_fit() falls back to the FIT's "default"
+	 * config node - the first CONFIG_OF_LIST entry - just to get a real
+	 * DT for memory/SMEM init. The real variant is picked once SMEM is
+	 * usable, via CONFIG_DTB_RESELECT's embedded_dtb_select() hook
+	 * (arch/arm/mach-snapdragon/qcom_dtb_select.c).
+	 *
+	 * setup_multi_dtb_fit() would normally save the raw FIT pointer via
+	 * gd_set_multi_dtb_fit() before resolving it, for a later
+	 * fdtdec_resetup() to re-locate inside. Since we resolve gd->fdt_blob
+	 * ourselves first, that call never sees the FIT - so we record it
+	 * here instead.
+	 */
+	if (CONFIG_IS_ENABLED(MULTI_DTB_FIT)) {
+		void *dtb = locate_dtb_in_fit(internal_fdt);
+
+		if (dtb) {
+			gd_set_multi_dtb_fit(internal_fdt);
+			internal_fdt = dtb;
+			gd->fdt_blob = dtb;
+		}
+	}
+
 	external_fdt = (struct fdt_header *)get_prev_bl_fdt_addr();
 	external_valid = external_fdt && !fdt_check_header(external_fdt);
 	internal_valid = !fdt_check_header(internal_fdt);
