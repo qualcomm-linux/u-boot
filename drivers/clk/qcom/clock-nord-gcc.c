@@ -59,9 +59,9 @@ static const struct gate_clk nord_gcc_clks[] = {
 	GATE_CLK_POLLED(GCC_QUPV3_WRAP3_S_AHB_CLK,   0x9d010, BIT(15), 0x23008),
 	GATE_CLK_POLLED(GCC_SMMU_PCIE_QTC_VOTE_CLK,  0x7d0b8, BIT(0),  0x7d0b8),
 
-	GATE_CLK(GCC_BOOT_ROM_AHB_CLK,          0x1f004, BIT(0)),
-	GATE_CLK(GCC_GP1_CLK,                   0x30000, BIT(0)),
-	GATE_CLK(GCC_GP2_CLK,                   0x31000, BIT(0)),
+	GATE_CLK_POLLED(GCC_BOOT_ROM_AHB_CLK,   0x1f004, BIT(0), 0x1f004),
+	GATE_CLK_POLLED(GCC_GP1_CLK,            0x30000, BIT(0), 0x30000),
+	GATE_CLK_POLLED(GCC_GP2_CLK,            0x31000, BIT(0), 0x31000),
 	GATE_CLK(GCC_PCIE_A_DTI_QTC_CLK,        0x9d008, BIT(8)),
 	GATE_CLK(GCC_PCIE_A_MSTR_AXI_CLK,       0x9d008, BIT(12)),
 	GATE_CLK(GCC_PCIE_A_PIPE_CLK,           0x9d008, BIT(15)),
@@ -76,22 +76,15 @@ static const struct gate_clk nord_gcc_clks[] = {
 	GATE_CLK(GCC_PCIE_D_PIPE_CLK,           0x9d010, BIT(10)),
 	GATE_CLK(GCC_PCIE_NOC_ASYNC_BRIDGE_CLK, 0x9d018, BIT(18)),
 	GATE_CLK(GCC_PCIE_NOC_MSTR_AXI_CLK,     0x9d010, BIT(25)),
-	GATE_CLK(GCC_PCIE_NOC_REFGEN_CLK,       0x52078, BIT(0)),
-	GATE_CLK(GCC_PCIE_NOC_SAFETY_CLK,       0x5207c, BIT(0)),
-	GATE_CLK(GCC_PDM2_CLK,                  0x1a00c, BIT(0)),
-	GATE_CLK(GCC_PDM_XO4_CLK,               0x1a008, BIT(0)),
+	GATE_CLK_POLLED(GCC_PCIE_NOC_REFGEN_CLK, 0x52078, BIT(0), 0x52078),
+	GATE_CLK_POLLED(GCC_PCIE_NOC_SAFETY_CLK, 0x5207c, BIT(0), 0x5207c),
+	GATE_CLK_POLLED(GCC_PDM2_CLK,           0x1a00c, BIT(0), 0x1a00c),
+	GATE_CLK_POLLED(GCC_PDM_XO4_CLK,        0x1a008, BIT(0), 0x1a008),
 };
 
 static int nord_gcc_enable(struct clk *clk)
 {
 	struct msm_clk_priv *priv = dev_get_priv(clk->dev);
-
-	if (priv->data->num_clks < clk->id) {
-		debug("%s: unknown clk id %lu\n", __func__, clk->id);
-		return 0;
-	}
-
-	debug("%s: clk %ld: %s\n", __func__, clk->id, nord_gcc_clks[clk->id].name);
 
 	return qcom_gate_clk_en(priv, clk->id);
 }
