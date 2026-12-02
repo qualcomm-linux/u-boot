@@ -493,24 +493,70 @@ static int geni_se_of_to_plat(struct udevice *dev)
 
 #define QUPFW_PART_TYPE_GUID "21d1219f-2ed1-4ab4-930a-41a16ae75f7f"
 
+/*
+ * Return true if @dev sits behind a GENI SE that has no firmware yet, e.g. the
+ * MTD block device of a SPI flash on such a GENI SPI bus. Probing it probes
+ * that SE, which may be the very SE that is waiting for this firmware.
+ *
+ * A SE that already has firmware (loaded before U-Boot) never searches for
+ * it, so storage behind it is safe to probe as long as its probe path does
+ * not depend on another GENI SE.
+ */
+static bool is_behind_unloaded_geni_se(struct udevice *dev)
+{
+	struct udevice *se;
+	fdt_addr_t base;
+	u32 proto;
+
+	for (se = dev->parent; se && se->parent; se = se->parent) {
+		if (se->parent->driver != DM_DRIVER_GET(geni_se_qup))
+			continue;
+
+		base = dev_read_addr(se);
+		if (base == FDT_ADDR_T_NONE)
+			return true;
+
+		proto = readl(base + GENI_FW_REVISION_RO);
+		proto &= FW_REV_PROTOCOL_MSK;
+		proto >>= FW_REV_PROTOCOL_SHFT;
+
+		return proto == GENI_SE_INVALID_PROTO;
+	}
+
+	return false;
+}
+
 static int find_qupfw_part(struct udevice **blk_dev, struct disk_partition *part_info)
 {
 	struct blk_desc *desc;
+	struct udevice *dev;
+	struct uclass *uc;
 	int ret, partnum;
 
-	uclass_foreach_dev_probe(UCLASS_BLK, *blk_dev) {
-		if (device_get_uclass_id(*blk_dev) != UCLASS_BLK)
+	/*
+	 * Do not let the iterator probe every block device. This can run from
+	 * a GENI SE probe; probing a block device behind that SE re-enters the
+	 * half-probed SE, and the failed child probe frees state the outer
+	 * probe still uses.
+	 */
+	uclass_id_foreach_dev(UCLASS_BLK, dev, uc) {
+		if (is_behind_unloaded_geni_se(dev))
 			continue;
 
-		desc = dev_get_uclass_plat(*blk_dev);
+		if (device_probe(dev))
+			continue;
+
+		desc = dev_get_uclass_plat(dev);
 		if (!desc || desc->part_type == PART_TYPE_UNKNOWN)
 			continue;
 		for (partnum = 1;; partnum++) {
 			ret = part_get_info(desc, partnum, part_info);
 			if (ret)
 				break;
-			if (!strcmp(part_info->type_guid, QUPFW_PART_TYPE_GUID))
+			if (!strcmp(part_info->type_guid, QUPFW_PART_TYPE_GUID)) {
+				*blk_dev = dev;
 				return 0;
+			}
 		}
 	}
 
