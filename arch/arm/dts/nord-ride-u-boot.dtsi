@@ -161,10 +161,10 @@
 		bootph-all;
 	};
 
-	sram: sram@146d8000 {
+	sram: sram@14680000 {
 		compatible = "qcom,nord-imem", "syscon", "simple-mfd";
-		reg = <0x0 0x146d8000 0x0 0x1000>;
-		ranges = <0x0 0x0 0x146d8000 0x1000>;
+		reg = <0x0 0x14680000 0x0 0x1000>;
+		ranges = <0x0 0x0 0x14680000 0x1000>;
 
 		#address-cells = <1>;
 		#size-cells = <1>;
@@ -318,7 +318,9 @@
 
 	resets = <&negcc NE_GCC_UFS_PHY_BCR>;
 	reset-names = "rst";
-
+	reset-gpios = <&tlmm 181 GPIO_ACTIVE_LOW>;
+	
+	power-domains = <&negcc NE_GCC_UFS_PHY_GDSC>;
 	phys = <&ufs_mem_phy>;
 	phy-names = "ufsphy";
 	bootph-all;
