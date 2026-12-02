@@ -9,8 +9,7 @@
 # Otherwise buildman thinks this isn't an ARM platform
 CONFIG_ARM=y
 
-# CONFIG_OF_UPSTREAM is not set
-CONFIG_DEFAULT_DEVICE_TREE="nord-ride"
+CONFIG_DEFAULT_DEVICE_TREE="qcom/nord-rrd"
 
 CONFIG_QCOM_GENERATE_MBN=y
 
