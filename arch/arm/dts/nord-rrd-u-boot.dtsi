@@ -293,6 +293,8 @@
  */
 &ufs_mem_hc {
 	bootph-all;
+	/delete-property/ interconnects;
+	/delete-property/ interconnect-names;
 };
 
 &ufs_mem_phy {
