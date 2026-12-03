@@ -109,6 +109,14 @@
 	spi0 = &spi21;
 };
 
+/*
+ * Avoid programming the Apps SMMU for EMAC0 in U-Boot. The current SMMU
+ * setup leaves state that can hang Linux after ExitBootServices().
+ */
+&ethernet0 {
+	/delete-property/ iommus;
+};
+
 &qupv3_id_3 {
 	bootph-all;
 };
