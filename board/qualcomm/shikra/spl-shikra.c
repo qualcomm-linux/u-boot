@@ -20,10 +20,20 @@
 #include <mach/spl.h>
 #include <mmc.h>
 #include <part.h>
+#include <part_efi.h>
 #include <spl.h>
 #include <atf_common.h>
 
 DECLARE_GLOBAL_DATA_PTR;
+
+/*
+ * Cache enough 512-byte blocks to hold the full GPT entry array.
+ * This avoids repeated GPT entry-table reads while scanning partitions.
+ */
+#define SHIKRA_SPL_GPT_PTE_SECTOR_SIZE	512
+#define SHIKRA_SPL_GPT_PTE_BLOCKS \
+	DIV_ROUND_UP(CONFIG_EFI_PARTITION_ENTRIES_NUMBERS * GPT_ENTRY_SIZE, \
+		     SHIKRA_SPL_GPT_PTE_SECTOR_SIZE)
 
 /*
  * RPM code and data RAM. Defined outside CONFIG_SPL_BUILD since
@@ -331,6 +341,9 @@ void board_init_f(ulong dummy)
 		goto fail;
 	}
 
+	if (IS_ENABLED(CONFIG_SPL_BLOCK_CACHE))
+		blkcache_configure(SHIKRA_SPL_GPT_PTE_BLOCKS, 32);
+
 	event_notify_null(EVT_LAST_STAGE_INIT);
 	shikra_release_qupfw();
 
@@ -581,4 +594,3 @@ void qcom_spl_board_fixup_bl31_params_v2(struct bl_params *bl_params)
 		}
 	}
 }
-

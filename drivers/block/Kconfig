@@ -113,6 +113,14 @@ config SPL_BLK_FS
 	  Use generic support to load images from fat/ext filesystems on
 	  different types of block devices such as NVMe.
 
+config SPL_PARTITION_BLOCK_DEVICES
+	bool "Create partition block devices in SPL"
+	depends on SPL_BLK
+	default y
+	help
+	  Create blk_partition child devices in SPL after partition scan.
+	  Disable this on SPL targets that only need partition lookup APIs.
+
 if EFI_MEDIA
 
 config EFI_MEDIA_SANDBOX
