@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ */
+
+#include <dt-bindings/clock/qcom,nord-negcc.h>
+#include <dt-bindings/clock/qcom,nord-tcsrcc.h>
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/linux-event-codes.h>
+#include <dt-bindings/spmi/spmi.h>
+
+&xo_board {
+	bootph-all;
+};
+
+&sleep_clk {
+	bootph-all;
+};
+
+&rpmhcc {
+	bootph-all;
+};
+
+&bi_tcxo_div2 {
+	bootph-all;
+};
+
+/*
+ * Clock providers for the UFS clocks/resets below. Upstream's nord-embedded
+ * DT defines these natively (unlike Ride's local tree, which doesn't have
+ * them at all), but without bootph-all U-Boot's SPL dtb pruning drops them,
+ * leaving &negcc/&tcsrcc phandle references on &ufs_mem_hc/&ufs_mem_phy
+ * dangling in the SPL tree.
+ */
+&negcc {
+	bootph-all;
+};
+
+&tcsrcc {
+	bootph-all;
+};
+
+/ {
+	reboot-mode {
+		compatible = "nvmem-reboot-mode";
+		nvmem-cells = <&reboot_reason>;
+		nvmem-cell-names = "reboot-mode";
+		mode-bootloader = <0x02>;
+	};
+
+	/*
+	 * Volume Down is on TLMM GPIO 136, not on the PMIC RESIN input, and is
+	 * active high here.
+	 */
+	gpio-keys {
+		compatible = "gpio-keys";
+
+		key-volume-down {
+			label = "Volume Down";
+			gpios = <&tlmm 136 GPIO_ACTIVE_HIGH>;
+			linux,code = <KEY_VOLUMEDOWN>;
+			pinctrl-names = "default";
+			pinctrl-0 = <&vol_dn_default>;
+		};
+	};
+
+	/*
+	 * eUSB2/USB3-DP combo port. Not present in upstream nord.dtsi or
+	 * nord-embedded.dtsi (same gap as negcc/tcsrcc before they were
+	 * upstreamed) - same SoC/addresses as nord-ride-u-boot.dtsi.
+	 */
+	usb_0_hsphy: phy@88ea000 {
+		compatible = "qcom,nord-snps-eusb2-phy",
+			     "qcom,sm8550-snps-eusb2-phy";
+		reg = <0x0 0x088ea000 0x0 0x154>;
+		#phy-cells = <0>;
+
+		clocks = <&tcsrcc TCSR_USB2_0_CLKREF_EN>;
+		clock-names = "ref";
+
+		resets = <&negcc NE_GCC_QUSB2PHY_PRIM_BCR>;
+
+		status = "okay";
+	};
+
+	usb_0_qmpphy: phy@88e1000 {
+		compatible = "qcom,nord-qmp-usb3-dp-phy",
+			     "qcom,x1e80100-qmp-usb3-dp-phy";
+		reg = <0x0 0x088e1000 0x0 0x3000>;
+
+		clocks = <&negcc NE_GCC_USB3_PRIM_PHY_AUX_CLK>,
+			 <&tcsrcc TCSR_USB3_0_CLKREF_EN>,
+			 <&negcc NE_GCC_USB3_PRIM_PHY_COM_AUX_CLK>,
+			 <&negcc NE_GCC_USB3_PRIM_PHY_PIPE_CLK>;
+		clock-names = "aux",
+			      "ref",
+			      "com_aux",
+			      "usb3_pipe";
+
+		power-domains = <&negcc NE_GCC_USB3_PHY_GDSC>;
+
+		resets = <&negcc NE_GCC_USB3_PHY_PRIM_BCR>,
+			 <&negcc NE_GCC_USB3_DP_PHY_PRIM_BCR>;
+		reset-names = "phy",
+			      "common";
+
+		#clock-cells = <1>;
+		#phy-cells = <1>;
+
+		status = "okay";
+	};
+
+	usb_0: usb@a600000 {
+		compatible = "qcom,nord-dwc3",
+			     "qcom,snps-dwc3";
+		reg = <0x0 0x0a600000 0x0 0xfc100>;
+
+		clocks = <&negcc NE_GCC_CNOC_USB3_PRIM_AXI_CLK>,
+			 <&negcc NE_GCC_USB31_PRIM_MASTER_CLK>,
+			 <&negcc NE_GCC_AGGRE_NOC_USB3_PRIM_AXI_CLK>,
+			 <&negcc NE_GCC_USB31_PRIM_SLEEP_CLK>,
+			 <&negcc NE_GCC_USB31_PRIM_MOCK_UTMI_CLK>,
+			 <&tcsrcc TCSR_USB3_0_CLKREF_EN>;
+		clock-names = "cfg_noc",
+			      "core",
+			      "iface",
+			      "sleep",
+			      "mock_utmi",
+			      "xo";
+
+		assigned-clocks = <&negcc NE_GCC_USB31_PRIM_MOCK_UTMI_CLK>,
+				  <&negcc NE_GCC_USB31_PRIM_MASTER_CLK>;
+		assigned-clock-rates = <19200000>, <200000000>;
+
+		power-domains = <&negcc NE_GCC_USB31_PRIM_GDSC>;
+
+		resets = <&negcc NE_GCC_USB31_PRIM_BCR>;
+
+		iommus = <&apps_smmu_0 0x1500 0x0>;
+
+		phys = <&usb_0_hsphy>, <&usb_0_qmpphy 0>;
+		phy-names = "usb2-phy", "usb3-phy";
+
+		dr_mode = "peripheral";
+		status = "okay";
+		bootph-all;
+	};
+
+	smem {
+		compatible = "qcom,smem";
+		memory-region = <&smem_region>;
+		bootph-all;
+	};
+
+	sram: sram@14680000 {
+		compatible = "qcom,nord-imem", "syscon", "simple-mfd";
+		reg = <0x0 0x14680000 0x0 0x1000>;
+		ranges = <0x0 0x0 0x14680000 0x1000>;
+
+		#address-cells = <1>;
+		#size-cells = <1>;
+	};
+
+	/* IMEM boot cookie + TCSR HW version offsets */
+	qcom_hwinfo: qcom-hwinfo {
+		compatible = "qcom,hwinfo";
+
+		imem = <&sram>;
+		imem-boot-cookie-offset = <0x0>;
+
+		tcsr = <&tcsr>;
+		tcsr-hw-version-offset = <0x68000>;
+	};
+
+};
+
+&reserved_memory {
+	smem_region: smem-region@89b00000 {
+		reg = <0x0 0x89b00000 0x0 0x400000>;
+		no-map;
+		bootph-all;
+	};
+};
+
+&tlmm {
+	bootph-all;
+
+	vol_dn_default: vol-dn-state {
+		pins = "gpio136";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+};
+
+&soc {
+	/*
+	 * SPMI arbiter base/reg layout confirmed against Nord's actual
+	 * devicetree (dpk_builds/nord/nord.dtsi: spmi@c400000) - this
+	 * replaces the earlier Lemans-cloned address (spmi@c440000),
+	 * which pointed at Nord's "obsrvr" region instead of "core" and
+	 * produced a bogus/aliased peripheral channel map.
+	 */
+	spmi_bus: spmi@c400000 {
+		compatible = "qcom,spmi-pmic-arb";
+		reg = <0x0 0x0c400000 0x0 0x3000>,
+		      <0x0 0x0c500000 0x0 0x400000>,
+		      <0x0 0x0c440000 0x0 0x80000>,
+		      <0x0 0x0c4c0000 0x0 0x10000>,
+		      <0x0 0x0c42d000 0x0 0x4000>;
+		reg-names = "core",
+			    "chnls",
+			    "obsrvr",
+			    "intr",
+			    "cnfg";
+		cell-index = <0>;
+		qcom,channel = <0>;
+		qcom,ee = <0>;
+		qcom,bus-id = <0>;
+		interrupts-extended = <&pdc 1 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "periph_irq";
+		interrupt-controller;
+		#interrupt-cells = <4>;
+		#address-cells = <2>;
+		#size-cells = <0>;
+	};
+};
+
+&spmi_bus {
+	kobra_mm_a: pmic@0 {
+		compatible = "qcom,pmm8654au", "qcom,spmi-pmic";
+		reg = <0x0 SPMI_USID>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		kobra_mm_a_pon: pon@1200 {
+			compatible = "qcom,pmk8350-pon";
+			reg = <0x1200>, <0x800>;
+			reg-names = "hlos", "pbs";
+
+			kobra_mm_a_pon_pwrkey: pwrkey {
+				compatible = "qcom,pmk8350-pwrkey";
+				interrupts-extended = <&spmi_bus 0x0 0x12 0x7 IRQ_TYPE_EDGE_BOTH>;
+				linux,code = <KEY_POWER>;
+				debounce = <15625>;
+			};
+
+			kobra_mm_a_pon_resin: resin {
+				compatible = "qcom,pmk8350-resin";
+				interrupts-extended = <&spmi_bus 0x0 0x12 0x6 IRQ_TYPE_EDGE_BOTH>;
+				debounce = <15625>;
+				status = "disabled";
+			};
+		};
+
+		kobra_mm_a_rtc: rtc@6100 {
+			compatible = "qcom,pmk8350-rtc";
+			reg = <0x6100>, <0x6200>;
+			reg-names = "rtc", "alarm";
+			interrupts-extended = <&spmi_bus 0x0 0x62 0x1 IRQ_TYPE_EDGE_RISING>;
+		};
+
+		kobra_mm_a_gpios: gpio@8800 {
+			compatible = "qcom,pmm8654au-gpio", "qcom,spmi-gpio";
+			reg = <0x8800>;
+			gpio-controller;
+			gpio-ranges = <&kobra_mm_a_gpios 0 0 12>;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+
+		kobra_mm_a_sdam_0: nvram@7100 {
+			compatible = "qcom,spmi-sdam";
+			reg = <0x7100>;
+			#address-cells = <1>;
+			#size-cells = <1>;
+			ranges = <0 0x7100 0x100>;
+
+			reboot_reason: reboot-reason@48 {
+				reg = <0x48 0x1>;
+				bits = <1 7>;
+			};
+		};
+	};
+};
+
+/*
+ * nord-embedded.dtsi already overrides ufs_mem_hc with the full
+ * clocks/resets/phys wiring U-Boot's qcom-ufshcd driver needs ("rst" reset,
+ * "core_clk_unipro" clock); only bootph-all is needed here to keep it (and
+ * its negcc/tcsrcc/ufs_mem_phy phandle targets) from being pruned from SPL.
+ */
+&ufs_mem_hc {
+	bootph-all;
+	/delete-property/ interconnects;
+	/delete-property/ interconnect-names;
+};
+
+&ufs_mem_phy {
+	bootph-all;
+};
+
+&uart15 {
+	bootph-all;
+};
+
+&qupv3_0 {
+	bootph-all;
+};
+
+/* Enter Qualcomm EDL/download mode via "reset -edl". */
+&{/psci} {
+	reboot-mode {
+		mode-edl = <0x80000000 0x00000001>;
+	};
+};
+
+&i2c18 {
+	clock-frequency = <400000>;
+
+	status = "okay";
+};

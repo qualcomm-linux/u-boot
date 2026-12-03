@@ -84,6 +84,10 @@
 	bootph-all;
 };
 
+&i2c3 {
+	status = "okay";
+};
+
 /* Retain the RPM clock and power-domain providers for boot consumers. */
 &rpmcc {
 	bootph-all;

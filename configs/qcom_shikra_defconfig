@@ -6,9 +6,7 @@
 # Otherwise buildman thinks this isn't an ARM platform
 CONFIG_ARM=y
 
-# CONFIG_OF_UPSTREAM is not set
-
-CONFIG_DEFAULT_DEVICE_TREE="shikra-iqs-evk"
+CONFIG_DEFAULT_DEVICE_TREE="qcom/shikra-iqs-evk"
 
 # Address where U-Boot will be loaded
 CONFIG_TEXT_BASE=0x9f400000

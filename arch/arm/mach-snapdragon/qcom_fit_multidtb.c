@@ -173,7 +173,7 @@ static int qcom_get_vendor_dtbo_from_efivar(char **out)
 
 	status = efi_init_obj_list();
 	if (status) {
-		log_err("Failed to initialize EFI variables: %lx\n", status);
+		log_debug("Failed to initialize EFI variables: %lx\n", status);
 		return -EIO;
 	}
 	status = efi_get_variable_int(qcom_vendor_dtbo_efivar_name,
@@ -183,7 +183,7 @@ static int qcom_get_vendor_dtbo_from_efivar(char **out)
 				      data,
 				      &timep);
 	if (status) {
-		log_err("Failed to read EFI VendorDtbOverlays: %lx\n", status);
+		log_debug("Failed to read EFI VendorDtbOverlays: %lx\n", status);
 		if (status == EFI_NOT_FOUND)
 			return -ENOENT;
 		else if (status == EFI_BUFFER_TOO_SMALL)
@@ -195,7 +195,7 @@ static int qcom_get_vendor_dtbo_from_efivar(char **out)
 					 data_size,
 					 out);
 	if (ret)
-		log_err("EFI variable VendorDtbOverlays contains invalid data\n");
+		log_debug("EFI variable VendorDtbOverlays contains invalid data\n");
 	return ret;
 }
 #endif

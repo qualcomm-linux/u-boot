@@ -19,14 +19,14 @@ static const struct gate_clk nord_nwgcc_clks[] = {
 	GATE_CLK_POLLED(NW_GCC_DISP_1_TRIG_CLK,        0x1901c, BIT(0), 0x1901c),
 	GATE_CLK_POLLED(NW_GCC_EVA_TRIG_CLK,           0x1b028, BIT(0), 0x1b028),
 	GATE_CLK_POLLED(NW_GCC_GPU_2_GPLL0_CLK_SRC,    0x76000, BIT(6), 0x24150),
-	GATE_CLK_POLLED(NW_GCC_GPU_2_GPLL0_DIV_CLK_SRC,0x76000, BIT(7), 0x24158),
+	GATE_CLK_POLLED(NW_GCC_GPU_2_GPLL0_DIV_CLK_SRC, 0x76000, BIT(7), 0x24158),
 	GATE_CLK_POLLED(NW_GCC_GPU_2_HSCNOC_GFX_CLK,   0x2400c, BIT(0), 0x2400c),
 	GATE_CLK_POLLED(NW_GCC_GPU_GPLL0_CLK_SRC,      0x76000, BIT(4), 0x23150),
 	GATE_CLK_POLLED(NW_GCC_GPU_GPLL0_DIV_CLK_SRC,  0x76000, BIT(5), 0x23158),
 	GATE_CLK_POLLED(NW_GCC_GPU_SMMU_VOTE_CLK,      0x86038, BIT(0), 0x86038),
 	GATE_CLK_POLLED(NW_GCC_MMU_1_TCU_VOTE_CLK,     0x86040, BIT(0), 0x86040),
 
-	GATE_CLK(NW_GCC_ACMU_MUX_CLK,          0x1f01c, BIT(0)),
+	GATE_CLK_POLLED(NW_GCC_ACMU_MUX_CLK,        0x1f01c, BIT(0), 0x1f01c),
 	GATE_CLK(NW_GCC_CAMERA_HF_AXI_CLK,     0x16008, BIT(0)),
 	GATE_CLK(NW_GCC_CAMERA_SF_AXI_CLK,     0x1601c, BIT(0)),
 	GATE_CLK(NW_GCC_DISP_0_HF_AXI_CLK,     0x18008, BIT(0)),
@@ -35,9 +35,9 @@ static const struct gate_clk nord_nwgcc_clks[] = {
 	GATE_CLK(NW_GCC_DPRX1_AXI_HF_CLK,      0x2a004, BIT(0)),
 	GATE_CLK(NW_GCC_EVA_AXI0C_CLK,         0x1b01c, BIT(0)),
 	GATE_CLK(NW_GCC_EVA_AXI0_CLK,          0x1b008, BIT(0)),
-	GATE_CLK(NW_GCC_FRQ_MEASURE_REF_CLK,   0x1f008, BIT(0)),
-	GATE_CLK(NW_GCC_GP1_CLK,               0x20000, BIT(0)),
-	GATE_CLK(NW_GCC_GP2_CLK,               0x21000, BIT(0)),
+	GATE_CLK_POLLED(NW_GCC_FRQ_MEASURE_REF_CLK, 0x1f008, BIT(0), 0x1f008),
+	GATE_CLK_POLLED(NW_GCC_GP1_CLK,             0x20000, BIT(0), 0x20000),
+	GATE_CLK_POLLED(NW_GCC_GP2_CLK,             0x21000, BIT(0), 0x21000),
 	GATE_CLK(NW_GCC_GPU_HSCNOC_GFX_CLK,    0x2300c, BIT(0)),
 	GATE_CLK(NW_GCC_HSCNOC_GPU_2_AXI_CLK,  0x24160, BIT(0)),
 	GATE_CLK(NW_GCC_HSCNOC_GPU_AXI_CLK,    0x23160, BIT(0)),
@@ -49,13 +49,6 @@ static const struct gate_clk nord_nwgcc_clks[] = {
 static int nord_nwgcc_enable(struct clk *clk)
 {
 	struct msm_clk_priv *priv = dev_get_priv(clk->dev);
-
-	if (priv->data->num_clks < clk->id) {
-		debug("%s: unknown clk id %lu\n", __func__, clk->id);
-		return 0;
-	}
-
-	debug("%s: clk %ld: %s\n", __func__, clk->id, nord_nwgcc_clks[clk->id].name);
 
 	return qcom_gate_clk_en(priv, clk->id);
 }

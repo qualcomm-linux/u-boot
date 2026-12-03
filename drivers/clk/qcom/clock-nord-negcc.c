@@ -14,22 +14,30 @@
 #include <dt-bindings/clock/qcom,nord-negcc.h>
 #include "clock-qcom.h"
 
-#define NE_GCC_QUPV3_WRAP2_S1_CLK_CMD_RCGR	0x382a8
-#define NE_GCC_USB31_PRIM_MASTER_CLK_CMD_RCGR	0x2a038
+#define NE_GCC_QUPV3_WRAP2_S1_CLK_CMD_RCGR		0x382a8
+#define NE_GCC_USB31_PRIM_MASTER_CLK_CMD_RCGR		0x2a038
 #define NE_GCC_USB31_PRIM_MOCK_UTMI_CLK_CMD_RCGR	0x2a050
-#define NE_GCC_USB20_MASTER_CLK_CMD_RCGR	0x31030
-#define NE_GCC_USB20_MOCK_UTMI_CLK_CMD_RCGR	0x31048
+#define NE_GCC_USB20_MASTER_CLK_CMD_RCGR		0x31030
+#define NE_GCC_USB20_MOCK_UTMI_CLK_CMD_RCGR		0x31048
 
-/*
- * negcc-nord.c calls qcom_branch_set_force_mem_core() on
- * NE_GCC_UFS_PHY_ICE_CORE_CLK and NE_GCC_UFS_PHY_AXI_CLK. This U-Boot clock
- * framework has no FORCE_MEM_CORE_ON primitive (confirmed absent from
- * clock-qcom.h/.c) — flagged as a YELLOW residual risk, not worked around.
- */
+static const struct freq_tbl ftbl_ne_gcc_qupv3_wrap2_s1_clk_src[] = {
+	F(7372800,   CFG_CLK_SRC_GPLL0, 1, 192, 15625),
+	F(14745600,  CFG_CLK_SRC_GPLL0, 1, 384, 15625),
+	F(19200000,  CFG_CLK_SRC_CXO,   1, 0,   0),
+	F(29491200,  CFG_CLK_SRC_GPLL0, 1, 768, 15625),
+	F(32000000,  CFG_CLK_SRC_GPLL0, 1, 4,   75),
+	F(48000000,  CFG_CLK_SRC_GPLL0, 1, 2,   25),
+	F(51200000,  CFG_CLK_SRC_GPLL0, 1, 32,  375),
+	F(64000000,  CFG_CLK_SRC_GPLL0, 1, 8,   75),
+	F(66666667,  CFG_CLK_SRC_GPLL0, 9, 0,   0),
+	F(75000000,  CFG_CLK_SRC_GPLL0, 8, 0,   0),
+	{ }
+};
 
 static ulong nord_negcc_set_rate(struct clk *clk, ulong rate)
 {
 	struct msm_clk_priv *priv = dev_get_priv(clk->dev);
+	const struct freq_tbl *freq;
 
 	if (clk->id < priv->data->num_clks)
 		debug("%s: %s, requested rate=%ld\n", __func__,
@@ -37,26 +45,25 @@ static ulong nord_negcc_set_rate(struct clk *clk, ulong rate)
 
 	switch (clk->id) {
 	case NE_GCC_QUPV3_WRAP2_S1_CLK:
-		WARN(rate != 14745600,
-		     "Unexpected rate for NE_GCC_QUPV3_WRAP2_S1_CLK: %lu\n", rate);
+		freq = qcom_find_freq(ftbl_ne_gcc_qupv3_wrap2_s1_clk_src, rate);
 		clk_rcg_set_rate_mnd(priv->base, NE_GCC_QUPV3_WRAP2_S1_CLK_CMD_RCGR,
-				     1, 384, 15625, CFG_CLK_SRC_GPLL0, 16);
-		return rate;
+				     freq->pre_div, freq->m, freq->n, freq->src, 16);
+		return freq->freq;
 	case NE_GCC_USB31_PRIM_MASTER_CLK:
 		clk_rcg_set_rate_mnd(priv->base, NE_GCC_USB31_PRIM_MASTER_CLK_CMD_RCGR,
-				     3, 0, 0, CFG_CLK_SRC_GPLL0, 8);
+				     4, 0, 0, CFG_CLK_SRC_GPLL0, 8);
 		return rate;
 	case NE_GCC_USB31_PRIM_MOCK_UTMI_CLK:
-		clk_rcg_set_rate_mnd(priv->base, NE_GCC_USB31_PRIM_MOCK_UTMI_CLK_CMD_RCGR,
-				     1, 0, 0, CFG_CLK_SRC_CXO, 0);
+		clk_rcg_set_rate(priv->base, NE_GCC_USB31_PRIM_MOCK_UTMI_CLK_CMD_RCGR,
+				 1, CFG_CLK_SRC_CXO);
 		return rate;
 	case NE_GCC_USB20_MASTER_CLK:
 		clk_rcg_set_rate_mnd(priv->base, NE_GCC_USB20_MASTER_CLK_CMD_RCGR,
-				     5, 0, 0, CFG_CLK_SRC_GPLL0, 8);
+				     9, 0, 0, CFG_CLK_SRC_GPLL0, 8);
 		return rate;
 	case NE_GCC_USB20_MOCK_UTMI_CLK:
-		clk_rcg_set_rate_mnd(priv->base, NE_GCC_USB20_MOCK_UTMI_CLK_CMD_RCGR,
-				     1, 0, 0, CFG_CLK_SRC_CXO, 0);
+		clk_rcg_set_rate(priv->base, NE_GCC_USB20_MOCK_UTMI_CLK_CMD_RCGR,
+				 1, CFG_CLK_SRC_CXO);
 		return rate;
 	default:
 		return 0;
@@ -66,7 +73,7 @@ static ulong nord_negcc_set_rate(struct clk *clk, ulong rate)
 static const struct gate_clk nord_negcc_clks[] = {
 	GATE_CLK_POLLED(NE_GCC_AGGRE_NOC_UFS_PHY_AXI_CLK,  0x330f4, BIT(0),  0x330f4),
 	GATE_CLK_POLLED(NE_GCC_AGGRE_NOC_USB2_AXI_CLK,     0x31068, BIT(0),  0x31068),
-	GATE_CLK_POLLED(NE_GCC_AGGRE_NOC_USB3_PRIM_AXI_CLK,0x2a098, BIT(0),  0x2a098),
+	GATE_CLK_POLLED(NE_GCC_AGGRE_NOC_USB3_PRIM_AXI_CLK, 0x2a098, BIT(0),  0x2a098),
 	GATE_CLK_POLLED(NE_GCC_AGGRE_NOC_USB3_SEC_AXI_CLK, 0x2c098, BIT(0),  0x2c098),
 	GATE_CLK_POLLED(NE_GCC_AHB2PHY_CLK,                0x30004, BIT(0),  0x30004),
 	GATE_CLK_POLLED(NE_GCC_CNOC_USB2_AXI_CLK,          0x31064, BIT(0),  0x31064),
@@ -95,43 +102,36 @@ static const struct gate_clk nord_negcc_clks[] = {
 	GATE_CLK_POLLED(NE_GCC_USB31_SEC_ATB_CLK,          0x2c018, BIT(0),  0x2c018),
 	GATE_CLK_POLLED(NE_GCC_USB31_SEC_EUD_AHB_CLK,      0x2c02c, BIT(0),  0x2c02c),
 
-	GATE_CLK(NE_GCC_FRQ_MEASURE_REF_CLK,      0x20008, BIT(0)),
-	GATE_CLK(NE_GCC_GP1_CLK,                  0x21000, BIT(0)),
-	GATE_CLK(NE_GCC_GP2_CLK,                  0x22000, BIT(0)),
+	GATE_CLK_POLLED(NE_GCC_FRQ_MEASURE_REF_CLK,  0x20008, BIT(0), 0x20008),
+	GATE_CLK_POLLED(NE_GCC_GP1_CLK,              0x21000, BIT(0), 0x21000),
+	GATE_CLK_POLLED(NE_GCC_GP2_CLK,              0x22000, BIT(0), 0x22000),
 	GATE_CLK(NE_GCC_GPU_2_GPLL0_CLK_SRC,      0x57000, BIT(19)),
 	GATE_CLK(NE_GCC_GPU_2_GPLL0_DIV_CLK_SRC,  0x57000, BIT(20)),
-	GATE_CLK(NE_GCC_SDCC4_APPS_CLK,           0x18004, BIT(0)),
-	GATE_CLK(NE_GCC_SDCC4_AXI_CLK,            0x18014, BIT(0)),
+	GATE_CLK_POLLED(NE_GCC_SDCC4_APPS_CLK,       0x18004, BIT(0), 0x18004),
+	GATE_CLK_POLLED(NE_GCC_SDCC4_AXI_CLK,        0x18014, BIT(0), 0x18014),
 	GATE_CLK(NE_GCC_UFS_PHY_RX_SYMBOL_0_CLK,  0x33030, BIT(0)),
 	GATE_CLK(NE_GCC_UFS_PHY_RX_SYMBOL_1_CLK,  0x330d8, BIT(0)),
 	GATE_CLK(NE_GCC_UFS_PHY_TX_SYMBOL_0_CLK,  0x3302c, BIT(0)),
-	GATE_CLK(NE_GCC_USB20_MASTER_CLK,         0x31018, BIT(0)),
-	GATE_CLK(NE_GCC_USB20_MOCK_UTMI_CLK,      0x3102c, BIT(0)),
-	GATE_CLK(NE_GCC_USB20_SLEEP_CLK,          0x31028, BIT(0)),
-	GATE_CLK(NE_GCC_USB31_PRIM_MASTER_CLK,    0x2a01c, BIT(0)),
-	GATE_CLK(NE_GCC_USB31_PRIM_MOCK_UTMI_CLK, 0x2a034, BIT(0)),
-	GATE_CLK(NE_GCC_USB31_PRIM_SLEEP_CLK,     0x2a030, BIT(0)),
-	GATE_CLK(NE_GCC_USB31_SEC_MASTER_CLK,     0x2c01c, BIT(0)),
-	GATE_CLK(NE_GCC_USB31_SEC_MOCK_UTMI_CLK,  0x2c034, BIT(0)),
-	GATE_CLK(NE_GCC_USB31_SEC_SLEEP_CLK,      0x2c030, BIT(0)),
-	GATE_CLK(NE_GCC_USB3_PRIM_PHY_AUX_CLK,    0x2a06c, BIT(0)),
-	GATE_CLK(NE_GCC_USB3_PRIM_PHY_COM_AUX_CLK,0x2a070, BIT(0)),
+	GATE_CLK_POLLED(NE_GCC_USB20_MASTER_CLK,     0x31018, BIT(0), 0x31018),
+	GATE_CLK_POLLED(NE_GCC_USB20_MOCK_UTMI_CLK,  0x3102c, BIT(0), 0x3102c),
+	GATE_CLK_POLLED(NE_GCC_USB20_SLEEP_CLK,      0x31028, BIT(0), 0x31028),
+	GATE_CLK_POLLED(NE_GCC_USB31_PRIM_MASTER_CLK,    0x2a01c, BIT(0), 0x2a01c),
+	GATE_CLK_POLLED(NE_GCC_USB31_PRIM_MOCK_UTMI_CLK, 0x2a034, BIT(0), 0x2a034),
+	GATE_CLK_POLLED(NE_GCC_USB31_PRIM_SLEEP_CLK,     0x2a030, BIT(0), 0x2a030),
+	GATE_CLK_POLLED(NE_GCC_USB31_SEC_MASTER_CLK,     0x2c01c, BIT(0), 0x2c01c),
+	GATE_CLK_POLLED(NE_GCC_USB31_SEC_MOCK_UTMI_CLK,  0x2c034, BIT(0), 0x2c034),
+	GATE_CLK_POLLED(NE_GCC_USB31_SEC_SLEEP_CLK,      0x2c030, BIT(0), 0x2c030),
+	GATE_CLK_POLLED(NE_GCC_USB3_PRIM_PHY_AUX_CLK,     0x2a06c, BIT(0), 0x2a06c),
+	GATE_CLK_POLLED(NE_GCC_USB3_PRIM_PHY_COM_AUX_CLK, 0x2a070, BIT(0), 0x2a070),
 	GATE_CLK(NE_GCC_USB3_PRIM_PHY_PIPE_CLK,   0x2a074, BIT(0)),
-	GATE_CLK(NE_GCC_USB3_SEC_PHY_AUX_CLK,     0x2c06c, BIT(0)),
-	GATE_CLK(NE_GCC_USB3_SEC_PHY_COM_AUX_CLK, 0x2c070, BIT(0)),
+	GATE_CLK_POLLED(NE_GCC_USB3_SEC_PHY_AUX_CLK,      0x2c06c, BIT(0), 0x2c06c),
+	GATE_CLK_POLLED(NE_GCC_USB3_SEC_PHY_COM_AUX_CLK,  0x2c070, BIT(0), 0x2c070),
 	GATE_CLK(NE_GCC_USB3_SEC_PHY_PIPE_CLK,    0x2c074, BIT(0)),
 };
 
 static int nord_negcc_enable(struct clk *clk)
 {
 	struct msm_clk_priv *priv = dev_get_priv(clk->dev);
-
-	if (priv->data->num_clks < clk->id) {
-		debug("%s: unknown clk id %lu\n", __func__, clk->id);
-		return 0;
-	}
-
-	debug("%s: clk %ld: %s\n", __func__, clk->id, nord_negcc_clks[clk->id].name);
 
 	return qcom_gate_clk_en(priv, clk->id);
 }
