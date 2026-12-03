@@ -476,6 +476,9 @@ int phy_set_supported(struct phy_device *phydev, u32 max_speed)
 	switch (max_speed) {
 	default:
 		return -ENOTSUPP;
+	case SPEED_2500:
+		phydev->supported |= SUPPORTED_2500baseX_Full;
+		/* fall through */
 	case SPEED_1000:
 		phydev->supported |= PHY_1000BT_FEATURES;
 		/* fall through */
