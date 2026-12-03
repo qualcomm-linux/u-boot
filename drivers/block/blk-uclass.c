@@ -836,7 +836,9 @@ static int blk_post_probe(struct udevice *dev)
 
 		part_init(desc);
 
-		if (desc->part_type != PART_TYPE_UNKNOWN &&
+		if ((!IS_ENABLED(CONFIG_SPL_BUILD) ||
+		     IS_ENABLED(CONFIG_SPL_PARTITION_BLOCK_DEVICES)) &&
+		    desc->part_type != PART_TYPE_UNKNOWN &&
 		    part_create_block_devices(dev))
 			debug("*** creating partitions failed\n");
 	}
