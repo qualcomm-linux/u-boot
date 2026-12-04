@@ -142,6 +142,9 @@ int qcom_hwdetect_get_params(struct qcom_hw_params *params)
 	if (le32_to_cpu(soc_info->fmt) >= 9)
 		params->foundry_id = le32_to_cpu(soc_info->foundry_id);
 
+	if (le32_to_cpu(soc_info->fmt) >= 16)
+		params->feature_code = le32_to_cpu(soc_info->feature_code);
+
 	ret = qcom_get_ddr_size_type(&params->ddr_size_type);
 	if (ret)
 		log_warning("Failed to get DDR size, defaulting to 0\n");
@@ -162,6 +165,7 @@ int qcom_hwdetect_get_params(struct qcom_hw_params *params)
 	log_debug("  DDR Size Type: %u\n", params->ddr_size_type);
 	log_debug("  Storage Type: %u\n", params->storage_type);
 	log_debug("  Foundry ID: 0x%x\n", params->foundry_id);
+	log_debug("  Feature Code: 0x%x\n", params->feature_code);
 
 	return 0;
 }

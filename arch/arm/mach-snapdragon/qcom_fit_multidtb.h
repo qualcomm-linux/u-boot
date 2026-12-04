@@ -38,6 +38,7 @@ enum node_process_type {
 	NODE_TYPE_STORAGE,
 	NODE_TYPE_DDR_SIZE,
 	NODE_TYPE_SOFTSKU,
+	NODE_TYPE_FEATURE_CODE,
 };
 
 #endif /* __QCOM_FIT_MULTIDTB_H__ */
