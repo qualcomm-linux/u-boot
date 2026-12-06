@@ -61,7 +61,7 @@ enum arm_smmu_cbar_type {
 
 #define ARM_SMMU_GR0_SMR(n) (0x800 + ((n) << 2))
 #define ARM_SMMU_SMR_VALID BIT(31)
-#define ARM_SMMU_SMR_MASK GENMASK(31, 16) // Always 0 for now??
+#define ARM_SMMU_SMR_MASK GENMASK(31, 16) /* bit 31 is VALID */
 #define ARM_SMMU_SMR_ID GENMASK(15, 0)
 
 #define ARM_SMMU_GR0_S2CR(n) (0xc00 + ((n) << 2))
@@ -103,6 +103,7 @@ struct mmu_dev {
 	struct list_head li;
 	struct udevice *dev;
 	u16 sid;
+	u16 mask;
 	u16 cbx;
 	u16 smr;
 };
@@ -127,11 +128,18 @@ struct mmu_dev {
 #define gr1_setbits(priv, offset, value) \
 	gr1_writel(priv, offset, gr1_readl(priv, offset) | (value))
 
-static int get_stream_id(struct udevice *dev)
+/*
+ * Return the stream ID of @dev and store the SMR mask in @mask. The mask is
+ * the optional second cell of the "iommus" specifier and selects which SID
+ * bits the stream match ignores, so one SMR covers several stream IDs.
+ */
+static int get_stream_id(struct udevice *dev, u16 *mask)
 {
 	ofnode node;
 	struct ofnode_phandle_args args;
 	int count;
+
+	*mask = 0;
 
 	if (!dev_has_ofnode(dev))
 		return dev->pci_iommu_sid;
@@ -153,17 +161,29 @@ static int get_stream_id(struct udevice *dev)
 		return -EINVAL;
 	}
 
-	return args.args[0]; // Some mask from bit 16 onward?
+	if (args.args_count > 1) {
+		/* SMR bit 31 is VALID, so the mask has only 15 usable bits */
+		if (args.args[1] > 0x7fff) {
+			printf("Error: %s: invalid SMR mask %#x for %s\n",
+			       __func__, args.args[1], dev->name);
+			return -EINVAL;
+		}
+		*mask = args.args[1];
+	}
+
+	return args.args[0];
 }
 
 static struct mmu_dev *alloc_dev(struct udevice *dev)
 {
 	struct qcom_smmu_priv *priv = dev_get_priv(dev->iommu);
 	struct mmu_dev *mmu_dev;
+	u16 mask;
 	int sid;
 
-	sid = get_stream_id(dev);
-	debug("%s %s has SID %#x\n", dev->iommu->name, dev->name, sid);
+	sid = get_stream_id(dev, &mask);
+	debug("%s %s has SID %#x mask %#x\n", dev->iommu->name, dev->name,
+	      sid, mask);
 	if (sid < 0 || sid > 0xffff) {
 		printf("\tSMMU: Invalid stream ID for %s\n", dev->name);
 		return ERR_PTR(-EINVAL);
@@ -171,7 +191,7 @@ static struct mmu_dev *alloc_dev(struct udevice *dev)
 
 	/* We only support a single SID per device for now */
 	list_for_each_entry(mmu_dev, &priv->devices, li) {
-		if (mmu_dev->sid == sid)
+		if (mmu_dev->sid == sid && mmu_dev->mask == mask)
 			return ERR_PTR(-EEXIST);
 	}
 
@@ -181,6 +201,7 @@ static struct mmu_dev *alloc_dev(struct udevice *dev)
 
 	mmu_dev->dev = dev;
 	mmu_dev->sid = sid;
+	mmu_dev->mask = mask;
 
 	list_add_tail(&mmu_dev->li, &priv->devices);
 
@@ -256,21 +277,35 @@ static int alloc_cb(struct qcom_smmu_priv *priv)
 	return ret;
 }
 
-/* Search for a context bank that is already configured for this stream
- * returns the context bank index or -ENOENT
+/*
+ * Search for a valid SMR that already matches the stream ID range described
+ * by @stream_id and @mask.
+ *
+ * Returns the SMR index if an existing entry matches the whole range, -EBUSY
+ * if an existing entry matches only part of it (adding another SMR would
+ * create a stream match conflict), or -ENOENT if no entry matches.
  */
-static int find_smr(struct qcom_smmu_priv *priv, u16 stream_id)
+static int find_smr(struct qcom_smmu_priv *priv, u16 stream_id, u16 mask)
 {
+	u16 smr_id, smr_mask;
 	u32 val;
 	int i;
 
 	for (i = 0; i < priv->num_smr; i++) {
 		val = gr0_readl(priv, ARM_SMMU_GR0_SMR(i));
-		if (!(val & ARM_SMMU_SMR_VALID) ||
-		    FIELD_GET(ARM_SMMU_SMR_ID, val) != stream_id)
+		if (!(val & ARM_SMMU_SMR_VALID))
 			continue;
 
-		return i;
+		val &= ~ARM_SMMU_SMR_VALID;
+		smr_id = FIELD_GET(ARM_SMMU_SMR_ID, val);
+		smr_mask = FIELD_GET(ARM_SMMU_SMR_MASK, val);
+
+		if ((mask & smr_mask) == mask &&
+		    !((stream_id ^ smr_id) & ~smr_mask))
+			return i;
+
+		if (!((stream_id ^ smr_id) & ~(smr_mask | mask)))
+			return -EBUSY;
 	}
 
 	return -ENOENT;
@@ -287,7 +322,14 @@ static int configure_smr_s2cr(struct qcom_smmu_priv *priv, struct mmu_dev *mdev)
 		if (val & ARM_SMMU_SMR_VALID)
 			continue;
 
-		val = mdev->sid | ARM_SMMU_SMR_VALID;
+		/*
+		 * Program the mask from the DT as well, so the entry handed
+		 * over to the OS is the same one its SMMU driver will request
+		 * for this device and can be reused rather than conflicting.
+		 */
+		val = FIELD_PREP(ARM_SMMU_SMR_ID, mdev->sid) |
+		      FIELD_PREP(ARM_SMMU_SMR_MASK, mdev->mask) |
+		      ARM_SMMU_SMR_VALID;
 		gr0_writel(priv, ARM_SMMU_GR0_SMR(i), val);
 
 		/*
@@ -333,9 +375,14 @@ static int qcom_smmu_connect(struct udevice *dev)
 		return 0;
 	}
 
-	if (find_smr(priv, mdev->sid) >= 0) {
+	ret = find_smr(priv, mdev->sid, mdev->mask);
+	if (ret >= 0) {
 		debug("Found existing context bank for %s, skipping init\n",
 		      dev->name);
+		return 0;
+	} else if (ret == -EBUSY) {
+		printf("SMMU: SID %#x mask %#x of %s overlaps an existing stream mapping, skipping\n",
+		       mdev->sid, mdev->mask, dev->name);
 		return 0;
 	}
 
@@ -377,8 +424,9 @@ static inline void dump_boot_mappings(struct qcom_smmu_priv *priv)
 		if (!(val & ARM_SMMU_SMR_VALID))
 			continue;
 
-		debug("\tSMR %3d: SID: %#lx", i,
-		      FIELD_GET(ARM_SMMU_SMR_ID, val));
+		debug("\tSMR %3d: SID: %#lx mask %#lx", i,
+		      FIELD_GET(ARM_SMMU_SMR_ID, val),
+		      FIELD_GET(ARM_SMMU_SMR_MASK, val & ~ARM_SMMU_SMR_VALID));
 
 		val = gr0_readl(priv, ARM_SMMU_GR0_S2CR(i));
 		debug(" S2CR type %lu CB %lu\n",
