@@ -594,7 +594,19 @@ static int msm_find_most_appropriate_phase(struct sdhci_host *host,
 		goto exit;
 	}
 
-	for (i = 0; i <= row_index; i++) {
+	/*
+	 * row_index is bounded by total_phases - 1, but also clamp the loop
+	 * to MAX_PHASES so the phases_per_row[] access is provably in range.
+	 *
+	 * Alternative: bound row_index where it is incremented above:
+	 *	if (phase_table[i] + 1 != phase_table[i + 1]) {
+	 *		if (row_index + 1 >= MAX_PHASES)
+	 *			return -EINVAL;
+	 *		row_index++;
+	 *		col_index = 0;
+	 *	}
+	 */
+	for (i = 0; i <= row_index && i < MAX_PHASES; i++) {
 		if (phases_per_row[i] > longest_range_len) {
 			longest_range_len = phases_per_row[i];
 			selected_row_index = i;
