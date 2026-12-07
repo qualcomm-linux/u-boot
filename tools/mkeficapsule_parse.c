@@ -219,9 +219,11 @@ static int get_capsule_params(char *line, struct efi_capsule_params *params)
 		return token;
 
 	key = strtok(line, ":");
-	if (key)
-		val = strtok(NULL, "\0");
-	else
+	if (!key)
+		print_and_exit("Expect the params in a key:value pair\n");
+
+	val = strtok(NULL, "\0");
+	if (!val)
 		print_and_exit("Expect the params in a key:value pair\n");
 
 	match_and_populate_param(key, val, params);
