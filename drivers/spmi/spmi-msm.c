@@ -169,6 +169,7 @@ static int msm_spmi_write(struct udevice *dev, int usid, int pid, int off,
 		break;
 
 	case V2:
+	case V3:
 		ch_offset = SPMI_CH_OFFSET(channel);
 
 		reg = pmic_arb_fmt_cmd_v2(SPMI_CMD_EXT_REG_WRITE_LONG, off);
@@ -195,6 +196,9 @@ static int msm_spmi_write(struct udevice *dev, int usid, int pid, int off,
 
 		reg = pmic_arb_fmt_cmd_v2(SPMI_CMD_EXT_REG_WRITE_LONG, off);
 		break;
+
+	default:
+		return -EINVAL;
 	}
 
 	/* Disable IRQ mode for the current channel*/
@@ -261,6 +265,7 @@ static int msm_spmi_read(struct udevice *dev, int usid, int pid, int off)
 		break;
 
 	case V2:
+	case V3:
 		ch_offset = SPMI_CH_OFFSET(channel);
 
 		/* Prepare read command */
@@ -294,6 +299,9 @@ static int msm_spmi_read(struct udevice *dev, int usid, int pid, int off)
 		/* Prepare read command */
 		reg = pmic_arb_fmt_cmd_v2(SPMI_CMD_EXT_REG_READ_LONG, off);
 		break;
+
+	default:
+		return -EINVAL;
 	}
 
 	/* Disable IRQ mode for the current channel*/
