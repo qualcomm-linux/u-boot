@@ -694,6 +694,7 @@ static int qcom_spmi_pmic_gpio_probe(struct udevice *dev)
 	struct gpio_dev_priv *uc_priv = dev_get_uclass_priv(dev);
 	struct qcom_spmi_pmic_gpio_data *plat = dev_get_plat(dev);
 	struct ofnode_phandle_args args;
+	const char *compat, *comma;
 	int i, ret;
 	u64 pid;
 
@@ -719,9 +720,10 @@ static int qcom_spmi_pmic_gpio_probe(struct udevice *dev)
 
 	uc_priv->gpio_count = plat->pin_count;
 
-	uc_priv->bank_name = strchr(dev_read_string(dev, "compatible"), ',');
-	if (uc_priv->bank_name)
-		uc_priv->bank_name += 1; /* skip the , */
+	compat = dev_read_string(dev, "compatible");
+	comma = compat ? strchr(compat, ',') : NULL;
+	if (comma)
+		uc_priv->bank_name = comma + 1; /* skip the , */
 	else
 		uc_priv->bank_name = dev->name;
 
