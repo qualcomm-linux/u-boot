@@ -156,4 +156,14 @@ config QCOM_SNAGBOOT_MODE
 	  - Set CONFIG_COUNTER_FREQUENCY to match your platform's timer
 	  - Configure CONFIG_TEXT_BASE for U-Boot load address
 
+config QCOM_SNAGBOOT_SPI_NOR_FIXUP
+	bool "Enable spi0-aliased SPI-NOR node for Snagboot mode"
+	depends on QCOM_SNAGBOOT_MODE
+	select OF_BOARD_FIXUP
+	help
+	  Enable the SPI-NOR flash node referenced by the "spi0" alias (and
+	  its parent bus node) when booting in Snagboot mode. Boards that
+	  use a different medium for Snagboot provisioning should leave
+	  this disabled.
+
 endif

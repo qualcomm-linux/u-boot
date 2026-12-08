@@ -70,6 +70,15 @@
 	status = "okay";
 };
 
+/*
+ * GENI SE0 in SPI mode (spi0 alias -> &spi0, spi@a80000). No SPI slave is
+ * fitted on this board; the controller is enabled on its own for bring-up.
+ * Parent wrapper qupv3_id_0 is enabled above.
+ */
+&spi0 {
+	status = "okay";
+};
+
 &sdhc_1 {
 	/*
 	 * qcom,echo-rpmh-clk has no U-Boot driver; strip the xo clock
