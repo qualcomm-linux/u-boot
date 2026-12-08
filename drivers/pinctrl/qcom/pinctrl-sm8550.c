@@ -61,7 +61,7 @@ static const char *sm8550_get_pin_name(struct udevice *dev,
 {
 	if (selector >= 210 && selector <= 213)
 		snprintf(pin_name, MAX_PIN_NAME_LEN,
-			 msm_special_pins_data[selector - 210].name);
+			 "%s", msm_special_pins_data[selector - 210].name);
 	else
 		snprintf(pin_name, MAX_PIN_NAME_LEN, "gpio%u", selector);
 

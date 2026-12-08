@@ -559,7 +559,7 @@ static const char *sc7280_get_pin_name(struct udevice *dev, unsigned int selecto
 {
 	if (selector >= 175 && selector <= 182)
 		snprintf(pin_name, MAX_PIN_NAME_LEN,
-			 sc7280_special_pins_data[selector - 175].name);
+			 "%s", sc7280_special_pins_data[selector - 175].name);
 	else
 		snprintf(pin_name, MAX_PIN_NAME_LEN, "gpio%u", selector);
 
