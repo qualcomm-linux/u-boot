@@ -7,6 +7,7 @@
 
 #include <asm/sections.h>
 #include <blk.h>
+#include <dm/device.h>
 #include <dm/uclass.h>
 #include <blk.h>
 #include <dm/uclass.h>
@@ -17,6 +18,7 @@
 #include <mach/qclib.h>
 #include <mach/spl.h>
 #include <memalign.h>
+#include <mmc.h>
 #include <part.h>
 #include <spl.h>
 #include <soc/qcom/smem.h>
@@ -66,7 +68,7 @@ int qcom_spl_cdt_load(void)
 	struct blk_desc *desc;
 	struct disk_partition info;
 	lbaint_t blocks;
-	bool is_mmc;
+	bool hwpart_switched = false;
 	int ret;
 	void *blk_buf = NULL;
 
@@ -77,13 +79,20 @@ int qcom_spl_cdt_load(void)
 		return ret;
 	}
 
-	is_mmc = desc->uclass_id == UCLASS_MMC;
-	if (is_mmc) {
-		ret = blk_dselect_hwpart(desc, CONFIG_QCOM_SPL_CDT_MMC_PARTITION_NUM);
-		if (ret)
-			return ret;
+	if (desc->uclass_id == UCLASS_MMC) {
+		struct udevice *mmc_dev = dev_get_parent(desc->bdev);
+		struct mmc *mmc = mmc_get_mmc_dev(mmc_dev);
 
-		part_init(desc);
+		if (mmc && !IS_SD(mmc) &&
+		    mmc->part_config != MMCPART_NOAVAILABLE) {
+			ret = blk_dselect_hwpart(desc, CONFIG_QCOM_SPL_CDT_MMC_PARTITION_NUM);
+			if (ret) {
+				return ret;
+			}
+
+			hwpart_switched = true;
+			part_init(desc);
+		}
 	}
 
 #if defined(CONFIG_QCOM_SPL_CDT_USE_PARTITION_NAME)
@@ -130,7 +139,7 @@ restore_hwpart:
 	free(blk_buf);
 
 	/* Restore the default hardware partition, if eMMC. */
-	if (is_mmc) {
+	if (hwpart_switched) {
 		int rc = blk_dselect_hwpart(desc, 0);
 
 		if (rc) {
