@@ -418,6 +418,7 @@ static const char *qcs615_get_pin_name(struct udevice *dev,
 	else if (selector >= special_pins_start)
 
 		snprintf(pin_name, MAX_PIN_NAME_LEN,
+			 "%s",
 			 qcs615_special_pins_data[selector - special_pins_start].name);
 	else
 		snprintf(pin_name, MAX_PIN_NAME_LEN, "gpio%u", selector);
