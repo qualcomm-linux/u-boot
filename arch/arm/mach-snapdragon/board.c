@@ -334,6 +334,7 @@ void qcom_set_serialno(void)
 static void configure_env(void)
 {
 	const char *first_compat, *last_compat;
+	const char *env_soc, *env_board;
 	char *tmp;
 	char buf[32] = { 0 };
 	/*
@@ -426,9 +427,17 @@ static void configure_env(void)
 		env_set("soc", tmp);
 	}
 
+	env_soc = env_get("soc");
+	env_board = env_get("board");
+	if (!env_soc || !env_board) {
+		log_warning("%s: soc or board not set, fdtfile not built\n",
+			    __func__);
+		return;
+	}
+
 	/* Now build the full path name */
 	snprintf(dt_path, sizeof(dt_path), "qcom/%s-%s.dtb",
-		 env_get("soc"), env_get("board"));
+		 env_soc, env_board);
 	env_set("fdtfile", dt_path);
 
 	qcom_set_serialno();
