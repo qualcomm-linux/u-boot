@@ -168,7 +168,7 @@ static int msm_sdc_clk_init(struct udevice *dev)
 	/* Find the index of the "core" clock */
 	while (i < n_clks) {
 		ret = dev_read_string_index(dev, "clock-names", i, &clk_name);
-		if (ret) {
+		if (ret || !clk_name) {
 			log_warning("Couldn't find core clock in clock-names: %d\n",
 				    ret);
 			return -EINVAL;
