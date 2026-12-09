@@ -73,7 +73,8 @@ static const char *sdm845_get_pin_name(struct udevice *dev,
 	};
 
 	if (selector >= 150 && selector <= 153)
-		snprintf(pin_name, MAX_PIN_NAME_LEN, special_pins_names[selector - 150]);
+		snprintf(pin_name, MAX_PIN_NAME_LEN, "%s",
+			 special_pins_names[selector - 150]);
 	else
 		snprintf(pin_name, MAX_PIN_NAME_LEN, "gpio%u", selector);
 

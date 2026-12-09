@@ -425,7 +425,7 @@ static const char *shikra_get_function_name(struct udevice *dev, unsigned int se
 static const char *shikra_get_pin_name(struct udevice *dev, unsigned int selector)
 {
 	if (selector >= 166 && selector <= 172)
-		snprintf(pin_name, MAX_PIN_NAME_LEN,
+		snprintf(pin_name, MAX_PIN_NAME_LEN,"%s",
 			 shikra_special_pins_data[selector - 166].name);
 	else
 		snprintf(pin_name, MAX_PIN_NAME_LEN, "gpio%u", selector);

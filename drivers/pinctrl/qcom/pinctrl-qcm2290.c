@@ -31,7 +31,8 @@ static const char *qcm2290_get_pin_name(struct udevice *dev, unsigned int select
 	};
 
 	if (selector >= 127 && selector <= 133)
-		snprintf(pin_name, MAX_PIN_NAME_LEN, special_pins_names[selector - 127]);
+		snprintf(pin_name, MAX_PIN_NAME_LEN, "%s",
+			 special_pins_names[selector - 127]);
 	else
 		snprintf(pin_name, MAX_PIN_NAME_LEN, "gpio%u", selector);
 

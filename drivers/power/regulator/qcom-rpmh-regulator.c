@@ -302,18 +302,19 @@ static int rpmh_regulator_vrm_set_mode_bypass(struct rpmh_vreg *vreg,
 	struct tcs_cmd cmd = {
 		.addr = vreg->addr + RPMH_REGULATOR_REG_VRM_MODE,
 	};
-	struct dm_regulator_mode *pmic_mode;
+	struct dm_regulator_mode *pmic_mode = NULL;
 	int i;
 
 	if (mode > REGULATOR_MODE_HPM)
 		return -EINVAL;
 
 	for (i = 0; i < vreg->hw_data->n_modes; i++) {
-		pmic_mode = &vreg->hw_data->pmic_mode_map[i];
-		if (pmic_mode->id == mode)
+		if (vreg->hw_data->pmic_mode_map[i].id == mode) {
+			pmic_mode = &vreg->hw_data->pmic_mode_map[i];
 			break;
+		}
 	}
-	if (pmic_mode->id != mode) {
+	if (!pmic_mode) {
 		printf("Invalid mode %d\n", mode);
 		return -EINVAL;
 	}
@@ -927,7 +928,7 @@ vreg_get_init_data(const struct rpmh_vreg_init_data *init_data, ofnode node)
 static int rpmh_regulators_bind(struct udevice *dev)
 {
 	const struct rpmh_vreg_init_data *init_data, *data;
-	const char *pmic_id;
+	const char *pmic_id, *res, *pos;
 	char *name;
 	struct driver *drv;
 	ofnode node;
@@ -947,16 +948,31 @@ static int rpmh_regulators_bind(struct udevice *dev)
 	}
 
 	drv = lists_driver_lookup_name("rpmh_regulator_drm");
+	if (!drv) {
+		dev_err(dev, "Failed to find rpmh_regulator_drm driver\n");
+		return -ENOENT;
+	}
 
 	dev_for_each_subnode(node, dev) {
 		data = vreg_get_init_data(init_data, node);
 		if (!data)
 			continue;
 
+		res = data->resource_name;
+		pos = strstr(res, "%s");
+		if (!pos) {
+			dev_err(dev, "Invalid RPMh resource name %s\n", res);
+			return -EINVAL;
+		}
+
 		/* %s is replaced with pmic_id, so subtract 2, then add 1 for the null terminator */
-		namelen = strlen(data->resource_name) + strlen(pmic_id) - 1;
+		namelen = strlen(res) + strlen(pmic_id) - 1;
 		name = devm_kzalloc(dev, namelen, GFP_KERNEL);
-		ret = snprintf(name, namelen, data->resource_name, pmic_id);
+		if (!name)
+			return -ENOMEM;
+
+		ret = snprintf(name, namelen, "%.*s%s%s",
+			       (int)(pos - res), res, pmic_id, pos + 2);
 		if (ret < 0 || ret >= namelen) {
 			dev_err(dev, "Failed to create RPMh regulator name\n");
 			return -ENOMEM;

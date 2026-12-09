@@ -334,6 +334,7 @@ void qcom_set_serialno(void)
 static void configure_env(void)
 {
 	const char *first_compat, *last_compat;
+	const char *env_soc, *env_board;
 	char *tmp;
 	char buf[32] = { 0 };
 	/*
@@ -426,9 +427,17 @@ static void configure_env(void)
 		env_set("soc", tmp);
 	}
 
+	env_soc = env_get("soc");
+	env_board = env_get("board");
+	if (!env_soc || !env_board) {
+		log_warning("%s: soc or board not set, fdtfile not built\n",
+			    __func__);
+		return;
+	}
+
 	/* Now build the full path name */
 	snprintf(dt_path, sizeof(dt_path), "qcom/%s-%s.dtb",
-		 env_get("soc"), env_get("board"));
+		 env_soc, env_board);
 	env_set("fdtfile", dt_path);
 
 	qcom_set_serialno();
@@ -581,7 +590,8 @@ static void build_mem_map(void)
 			 PTE_BLOCK_NON_SHARE |
 			 PTE_BLOCK_PXN | PTE_BLOCK_UXN;
 
-	for (i = 1, j = 0; i < ARRAY_SIZE(rbx_mem_map) - 1 && gd->dram[j].size; i++, j++) {
+	for (i = 1, j = 0; j < ARRAY_SIZE(gd->dram) &&
+	     i < ARRAY_SIZE(rbx_mem_map) - 1 && gd->dram[j].size; i++, j++) {
 		mem_map[i].phys = gd->dram[j].start;
 		mem_map[i].virt = mem_map[i].phys;
 		mem_map[i].size = gd->dram[j].size;
