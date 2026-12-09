@@ -1091,7 +1091,7 @@ static int rpmh_regulator_get_rsc_name(const struct rpmh_vreg_init_data *data,
 static int rpmh_regulators_bind(struct udevice *dev)
 {
 	const struct rpmh_vreg_init_data *init_data, *data;
-	const char *pmic_id;
+	const char *pmic_id, *res, *pos;
 	char *name;
 	struct driver *drv;
 	ofnode node;
@@ -1123,7 +1123,13 @@ static int rpmh_regulators_bind(struct udevice *dev)
 
 		if (data->resource_name) {
 			/* %s is replaced with pmic_id, so subtract 2, then add 1 for the null terminator */
-			namelen = strlen(data->resource_name) + strlen(pmic_id) - 1;
+			res = data->resource_name;
+			pos = strstr(res, "%s");
+			if (!pos) {
+				dev_err(dev, "Invalid RPMh resource name %s\n", res);
+				return -EINVAL;
+			}
+			namelen = strlen(res) + strlen(pmic_id) - 1;
 		} else {
 			/* Large enough for either format, plus the PMIC ID and null terminator */
 			namelen = strlen(vreg_rsc_name_lookup[data->vreg_hw_type].rsc_name_fmt) +
@@ -1135,7 +1141,8 @@ static int rpmh_regulators_bind(struct udevice *dev)
 			return -ENOMEM;
 
 		if (data->resource_name)
-			ret = snprintf(name, namelen, data->resource_name, pmic_id);
+			ret = snprintf(name, namelen, "%.*s%s%s",
+				       (int)(pos - res), res, pmic_id, pos + 2);
 		else
 			ret = rpmh_regulator_get_rsc_name(data, pmic_id, name, namelen);
 		if (ret < 0 || ret >= namelen) {
