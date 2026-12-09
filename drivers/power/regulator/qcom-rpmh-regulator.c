@@ -928,7 +928,7 @@ vreg_get_init_data(const struct rpmh_vreg_init_data *init_data, ofnode node)
 static int rpmh_regulators_bind(struct udevice *dev)
 {
 	const struct rpmh_vreg_init_data *init_data, *data;
-	const char *pmic_id;
+	const char *pmic_id, *res, *pos;
 	char *name;
 	struct driver *drv;
 	ofnode node;
@@ -958,13 +958,21 @@ static int rpmh_regulators_bind(struct udevice *dev)
 		if (!data)
 			continue;
 
+		res = data->resource_name;
+		pos = strstr(res, "%s");
+		if (!pos) {
+			dev_err(dev, "Invalid RPMh resource name %s\n", res);
+			return -EINVAL;
+		}
+
 		/* %s is replaced with pmic_id, so subtract 2, then add 1 for the null terminator */
-		namelen = strlen(data->resource_name) + strlen(pmic_id) - 1;
+		namelen = strlen(res) + strlen(pmic_id) - 1;
 		name = devm_kzalloc(dev, namelen, GFP_KERNEL);
 		if (!name)
 			return -ENOMEM;
 
-		ret = snprintf(name, namelen, data->resource_name, pmic_id);
+		ret = snprintf(name, namelen, "%.*s%s%s",
+			       (int)(pos - res), res, pmic_id, pos + 2);
 		if (ret < 0 || ret >= namelen) {
 			dev_err(dev, "Failed to create RPMh regulator name\n");
 			return -ENOMEM;
