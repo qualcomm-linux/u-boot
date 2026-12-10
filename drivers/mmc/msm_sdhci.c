@@ -86,6 +86,12 @@
 #define CORE_FREQ_100MHZ	(100 * 1000000)
 #define MAX_PHASES		16
 
+/*
+ * Minimum SDCLK for card identification. The SDCC HPG requires MCLK to be
+ * 100-400 KHz during controller and system initialization.
+ */
+#define MSM_SDHCI_MIN_FREQ	400000
+
 #define MHZ(X) ((X) * 1000000UL)
 
 struct msm_sdhc_plat {
@@ -1018,7 +1024,7 @@ static int msm_sdc_probe(struct udevice *dev)
 	host->mmc = &plat->mmc;
 	host->mmc->dev = dev;
 	host->ops = &msm_sdhci_ops;
-	ret = sdhci_setup_cfg(&plat->cfg, host, 0, 0);
+	ret = sdhci_setup_cfg(&plat->cfg, host, 0, MSM_SDHCI_MIN_FREQ);
 	if (ret)
 		return ret;
 	host->mmc->priv = &prv->host;
