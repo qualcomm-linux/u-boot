@@ -9,6 +9,17 @@ CONFIG_ARM=y
 
 CONFIG_DEFAULT_DEVICE_TREE="qcom/shikra-iqs-evk"
 
+# Single U-Boot-proper binary for both Shikra IQS and CQS EVKs - the
+# correct DTB is picked at runtime via board_fit_config_name_match()
+# (arch/arm/mach-snapdragon/qcom_dtb_select.c), based on the SMEM
+# chip_id. The first pass can't read chip_id yet (SMEM isn't usable
+# until a real DTB is active), so CONFIG_DTB_RESELECT re-runs selection
+# later, once it is, via embedded_dtb_select() in the same file.
+CONFIG_MULTI_DTB_FIT=y
+CONFIG_OF_LIST="shikra-iqs-evk shikra-cqs-evk"
+CONFIG_QCOM_DTB_SELECT=y
+CONFIG_DTB_RESELECT=y
+
 # Address where U-Boot will be loaded
 CONFIG_TEXT_BASE=0x9f400000
 CONFIG_QCOM_GENERATE_MBN=y
