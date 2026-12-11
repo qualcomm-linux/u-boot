@@ -108,3 +108,4 @@ CONFIG_SPL_PINCTRL_QCOM_SA8775P=y
 CONFIG_SPL_QCOM_SMEM=y
 
 CONFIG_OF_SPL_REMOVE_PROPS="interrupt-parent interrupts reset-gpios"
+# CONFIG_DWC_ETH_QOS_QCOM is not set
