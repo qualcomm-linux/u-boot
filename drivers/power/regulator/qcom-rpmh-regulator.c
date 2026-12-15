@@ -90,11 +90,14 @@ enum regulator_hw_type {
 };
 
 /**
- * struct resource_name_formats - RPMh resource name formats of a regulator type
+ * struct resource_name_formats - RPMh resource name parts of a regulator type
  * @rsc_name_fmt:	Used when the PMIC ID has the "_E" form, e.g. "B_E0".
- *			Fields: index, PMIC ID.  Example: "L1B_E0"
+ *			Name is <rsc_name_fmt><index><PMIC ID>.  Example: "L1B_E0"
  * @rsc_name_fmt1:	Used for the other PMIC IDs, e.g. "b".
- *			Fields: PMIC ID, index.  Example: "ldob1"
+ *			Name is <rsc_name_fmt1><PMIC ID><index>.  Example: "ldob1"
+ *
+ * Only the name prefixes are kept in the table; the formats that combine them with
+ * the index and the PMIC ID are string literals in rpmh_regulator_get_rsc_name().
  */
 struct resource_name_formats {
 	const char *rsc_name_fmt;
@@ -102,11 +105,14 @@ struct resource_name_formats {
 };
 
 static const struct resource_name_formats vreg_rsc_name_lookup[NUM_REGULATOR_TYPES] = {
-	[SMPS]	= {"S%d%s", "smp%s%d"},
-	[LDO]	= {"L%d%s", "ldo%s%d"},
-	[BOB]	= {"B%d%s", "bob%s%d"},
-	[VS]	= {"VS%d%s", "vs%s%d"},
+	[SMPS]	= {"S", "smp"},
+	[LDO]	= {"L", "ldo"},
+	[BOB]	= {"B", "bob"},
+	[VS]	= {"VS", "vs"},
 };
+
+/* Maximum characters of an int printed with "%d", including the sign */
+#define RPMH_VREG_INDEX_MAX_LEN	11
 
 /**
  * struct linear_range - table of selector - value pairs
@@ -1083,9 +1089,11 @@ static int rpmh_regulator_get_rsc_name(const struct rpmh_vreg_init_data *data,
 		&vreg_rsc_name_lookup[data->vreg_hw_type];
 
 	if (strlen(pmic_id) > 1 && strstr(pmic_id, "_E"))
-		return snprintf(name, len, fmts->rsc_name_fmt, data->index, pmic_id);
+		return snprintf(name, len, "%s%d%s", fmts->rsc_name_fmt,
+				data->index, pmic_id);
 
-	return snprintf(name, len, fmts->rsc_name_fmt1, pmic_id, data->index);
+	return snprintf(name, len, "%s%s%d", fmts->rsc_name_fmt1, pmic_id,
+			data->index);
 }
 
 static int rpmh_regulators_bind(struct udevice *dev)
@@ -1131,10 +1139,16 @@ static int rpmh_regulators_bind(struct udevice *dev)
 			}
 			namelen = strlen(res) + strlen(pmic_id) - 1;
 		} else {
-			/* Large enough for either format, plus the PMIC ID and null terminator */
-			namelen = strlen(vreg_rsc_name_lookup[data->vreg_hw_type].rsc_name_fmt) +
-				  strlen(vreg_rsc_name_lookup[data->vreg_hw_type].rsc_name_fmt1) +
-				  strlen(pmic_id) + 1;
+			const struct resource_name_formats *fmts =
+				&vreg_rsc_name_lookup[data->vreg_hw_type];
+
+			/*
+			 * Large enough for either name: the longer prefix, the
+			 * PMIC ID, the index digits and the null terminator.
+			 */
+			namelen = max(strlen(fmts->rsc_name_fmt),
+				      strlen(fmts->rsc_name_fmt1)) +
+				  strlen(pmic_id) + RPMH_VREG_INDEX_MAX_LEN + 1;
 		}
 		name = devm_kzalloc(dev, namelen, GFP_KERNEL);
 		if (!name)
