@@ -358,7 +358,7 @@ static void configure_env(void)
 
 	/* The most specific device compatible (e.g. "thundercomm,db845c") */
 	ret = ofnode_read_string_index(root, "compatible", 0, &first_compat);
-	if (ret < 0) {
+	if (ret < 0 || !first_compat) {
 		log_warning("Can't read first compatible\n");
 		return;
 	}
@@ -407,7 +407,7 @@ static void configure_env(void)
 		/* The last compatible is always the SoC compatible */
 		ret = ofnode_read_string_index(root, "compatible",
 					       compat_count - 1, &last_compat);
-		if (ret < 0) {
+		if (ret < 0 || !last_compat) {
 			log_warning("Can't read second compatible\n");
 			return;
 		}
