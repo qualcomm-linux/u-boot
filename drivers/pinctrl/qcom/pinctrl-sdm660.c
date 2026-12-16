@@ -178,7 +178,8 @@ static const char *sdm660_get_pin_name(struct udevice *dev, unsigned int selecto
 	};
 
 	if (selector >= 114 && selector <= 120)
-		snprintf(pin_name, MAX_PIN_NAME_LEN, special_pins_names[selector - 114]);
+		snprintf(pin_name, MAX_PIN_NAME_LEN, "%s",
+			 special_pins_names[selector - 114]);
 	else
 		snprintf(pin_name, MAX_PIN_NAME_LEN, "gpio%u", selector);
 

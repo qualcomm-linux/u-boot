@@ -520,7 +520,7 @@ static const char *sa8775p_get_pin_name(struct udevice *dev,
 		strcpy(pin_name, "unknown");
 	else if (selector >= 149)
 		snprintf(pin_name, MAX_PIN_NAME_LEN,
-			 msm_special_pins_data[selector - 149].name);
+			 "%s", msm_special_pins_data[selector - 149].name);
 	else
 		snprintf(pin_name, MAX_PIN_NAME_LEN, "gpio%u", selector);
 

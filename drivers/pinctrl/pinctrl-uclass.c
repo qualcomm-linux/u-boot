@@ -378,7 +378,7 @@ int pinctrl_get_pin_name(struct udevice *dev, int selector, char *buf,
 	if (!ops->get_pin_name)
 		return -ENOSYS;
 
-	snprintf(buf, size, ops->get_pin_name(dev, selector));
+	snprintf(buf, size, "%s", ops->get_pin_name(dev, selector));
 
 	return 0;
 }

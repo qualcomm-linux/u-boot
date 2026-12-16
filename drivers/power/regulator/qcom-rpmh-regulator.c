@@ -90,23 +90,29 @@ enum regulator_hw_type {
 };
 
 /**
- * struct resource_name_formats - RPMh resource name formats of a regulator type
- * @rsc_name_fmt:	Used when the PMIC ID has the "_E" form, e.g. "B_E0".
- *			Fields: index, PMIC ID.  Example: "L1B_E0"
- * @rsc_name_fmt1:	Used for the other PMIC IDs, e.g. "b".
- *			Fields: PMIC ID, index.  Example: "ldob1"
+ * struct resource_name_prefixes - RPMh resource name prefixes of a regulator type
+ * @rsc_name_prefix:	Used when the PMIC ID has the "_E" form, e.g. "B_E0".
+ *			Name is <prefix><index><PMIC ID>.  Example: "L1B_E0"
+ * @rsc_name_prefix1:	Used for the other PMIC IDs, e.g. "b".
+ *			Name is <prefix1><PMIC ID><index>.  Example: "ldob1"
+ *
+ * Only the prefixes are kept in the table; the formats that combine them with
+ * the index and the PMIC ID are string literals in rpmh_regulator_get_rsc_name().
  */
-struct resource_name_formats {
-	const char *rsc_name_fmt;
-	const char *rsc_name_fmt1;
+struct resource_name_prefixes {
+	const char *rsc_name_prefix;
+	const char *rsc_name_prefix1;
 };
 
-static const struct resource_name_formats vreg_rsc_name_lookup[NUM_REGULATOR_TYPES] = {
-	[SMPS]	= {"S%d%s", "smp%s%d"},
-	[LDO]	= {"L%d%s", "ldo%s%d"},
-	[BOB]	= {"B%d%s", "bob%s%d"},
-	[VS]	= {"VS%d%s", "vs%s%d"},
+static const struct resource_name_prefixes vreg_rsc_name_lookup[NUM_REGULATOR_TYPES] = {
+	[SMPS]	= {"S", "smp"},
+	[LDO]	= {"L", "ldo"},
+	[BOB]	= {"B", "bob"},
+	[VS]	= {"VS", "vs"},
 };
+
+/* Maximum characters of an int printed with "%d", including the sign */
+#define RPMH_VREG_INDEX_MAX_LEN	11
 
 /**
  * struct linear_range - table of selector - value pairs
@@ -384,18 +390,19 @@ static int rpmh_regulator_vrm_set_mode_bypass(struct rpmh_vreg *vreg,
 	struct tcs_cmd cmd = {
 		.addr = vreg->addr + RPMH_REGULATOR_REG_VRM_MODE,
 	};
-	struct dm_regulator_mode *pmic_mode;
+	struct dm_regulator_mode *pmic_mode = NULL;
 	int i;
 
 	if (mode > REGULATOR_MODE_HPM)
 		return -EINVAL;
 
 	for (i = 0; i < vreg->hw_data->n_modes; i++) {
-		pmic_mode = &vreg->hw_data->pmic_mode_map[i];
-		if (pmic_mode->id == mode)
+		if (vreg->hw_data->pmic_mode_map[i].id == mode) {
+			pmic_mode = &vreg->hw_data->pmic_mode_map[i];
 			break;
+		}
 	}
-	if (pmic_mode->id != mode) {
+	if (!pmic_mode) {
 		printf("Invalid mode %d\n", mode);
 		return -EINVAL;
 	}
@@ -1078,19 +1085,25 @@ vreg_get_init_data(const struct rpmh_vreg_init_data *init_data, ofnode node)
 static int rpmh_regulator_get_rsc_name(const struct rpmh_vreg_init_data *data,
 				       const char *pmic_id, char *name, size_t len)
 {
-	const struct resource_name_formats *fmts =
-		&vreg_rsc_name_lookup[data->vreg_hw_type];
+	const struct resource_name_prefixes *pfx;
+
+	if (data->vreg_hw_type >= NUM_REGULATOR_TYPES)
+		return -EINVAL;
+
+	pfx = &vreg_rsc_name_lookup[data->vreg_hw_type];
 
 	if (strlen(pmic_id) > 1 && strstr(pmic_id, "_E"))
-		return snprintf(name, len, fmts->rsc_name_fmt, data->index, pmic_id);
+		return snprintf(name, len, "%s%d%s", pfx->rsc_name_prefix,
+				data->index, pmic_id);
 
-	return snprintf(name, len, fmts->rsc_name_fmt1, pmic_id, data->index);
+	return snprintf(name, len, "%s%s%d", pfx->rsc_name_prefix1, pmic_id,
+			data->index);
 }
 
 static int rpmh_regulators_bind(struct udevice *dev)
 {
 	const struct rpmh_vreg_init_data *init_data, *data;
-	const char *pmic_id;
+	const char *pmic_id, *res, *pos;
 	char *name;
 	struct driver *drv;
 	ofnode node;
@@ -1110,6 +1123,10 @@ static int rpmh_regulators_bind(struct udevice *dev)
 	}
 
 	drv = lists_driver_lookup_name("rpmh_regulator_drm");
+	if (!drv) {
+		dev_err(dev, "Failed to find rpmh_regulator_drm driver\n");
+		return -ENOENT;
+	}
 
 	dev_for_each_subnode(node, dev) {
 		data = vreg_get_init_data(init_data, node);
@@ -1118,19 +1135,39 @@ static int rpmh_regulators_bind(struct udevice *dev)
 
 		if (data->resource_name) {
 			/* %s is replaced with pmic_id, so subtract 2, then add 1 for the null terminator */
-			namelen = strlen(data->resource_name) + strlen(pmic_id) - 1;
+			res = data->resource_name;
+			pos = strstr(res, "%s");
+			if (!pos) {
+                        	dev_err(dev, "Invalid RPMh resource name %s\n", res);
+                        	return -EINVAL;
+                        }  
+			namelen = strlen(res) + strlen(pmic_id) - 1;
 		} else {
-			/* Large enough for either format, plus the PMIC ID and null terminator */
-			namelen = strlen(vreg_rsc_name_lookup[data->vreg_hw_type].rsc_name_fmt) +
-				  strlen(vreg_rsc_name_lookup[data->vreg_hw_type].rsc_name_fmt1) +
-				  strlen(pmic_id) + 1;
+			const struct resource_name_prefixes *pfx;
+
+			if (data->vreg_hw_type >= NUM_REGULATOR_TYPES) {
+				dev_err(dev, "Invalid hw type %d for regulator %s\n",
+					data->vreg_hw_type, data->name);
+				return -EINVAL;
+			}
+
+			pfx = &vreg_rsc_name_lookup[data->vreg_hw_type];
+
+			/*
+			 * Large enough for either name: the longer prefix, the
+			 * PMIC ID, the index digits and the null terminator.
+			 */
+			namelen = max(strlen(pfx->rsc_name_prefix),
+				      strlen(pfx->rsc_name_prefix1)) +
+				  strlen(pmic_id) + RPMH_VREG_INDEX_MAX_LEN + 1;
 		}
 		name = devm_kzalloc(dev, namelen, GFP_KERNEL);
 		if (!name)
 			return -ENOMEM;
 
 		if (data->resource_name)
-			ret = snprintf(name, namelen, data->resource_name, pmic_id);
+		        ret = snprintf(name, namelen, "%.*s%s%s",
+			              (int)(pos - res), res, pmic_id, pos + 2);
 		else
 			ret = rpmh_regulator_get_rsc_name(data, pmic_id, name, namelen);
 		if (ret < 0 || ret >= namelen) {

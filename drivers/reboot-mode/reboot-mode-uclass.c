@@ -137,8 +137,16 @@ int dm_reboot_mode_pre_probe(struct udevice *dev)
 			plat_data->count++;
 	}
 
+       /* No modes: nothing to allocate or parse */
+        if (!plat_data->count) {
+                plat_data->modes = NULL;
+                return 0;
+        }  
+
 	plat_data->modes = devm_kcalloc(dev, plat_data->count,
 					sizeof(struct reboot_mode_mode), 0);
+	if (!plat_data->modes)
+		return -ENOMEM;
 
 	struct reboot_mode_mode *next = plat_data->modes;
 
