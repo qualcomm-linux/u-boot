@@ -1085,8 +1085,12 @@ vreg_get_init_data(const struct rpmh_vreg_init_data *init_data, ofnode node)
 static int rpmh_regulator_get_rsc_name(const struct rpmh_vreg_init_data *data,
 				       const char *pmic_id, char *name, size_t len)
 {
-	const struct resource_name_prefixes *pfx =
-		&vreg_rsc_name_lookup[data->vreg_hw_type];
+	const struct resource_name_prefixes *pfx;
+
+	if (data->vreg_hw_type >= NUM_REGULATOR_TYPES)
+		return -EINVAL;
+
+	pfx = &vreg_rsc_name_lookup[data->vreg_hw_type];
 
 	if (strlen(pmic_id) > 1 && strstr(pmic_id, "_E"))
 		return snprintf(name, len, "%s%d%s", pfx->rsc_name_prefix,
@@ -1139,8 +1143,15 @@ static int rpmh_regulators_bind(struct udevice *dev)
                         }  
 			namelen = strlen(res) + strlen(pmic_id) - 1;
 		} else {
-			const struct resource_name_prefixes *pfx =
-				&vreg_rsc_name_lookup[data->vreg_hw_type];
+			const struct resource_name_prefixes *pfx;
+
+			if (data->vreg_hw_type >= NUM_REGULATOR_TYPES) {
+				dev_err(dev, "Invalid hw type %d for regulator %s\n",
+					data->vreg_hw_type, data->name);
+				return -EINVAL;
+			}
+
+			pfx = &vreg_rsc_name_lookup[data->vreg_hw_type];
 
 			/*
 			 * Large enough for either name: the longer prefix, the
