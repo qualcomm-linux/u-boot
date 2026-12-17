@@ -532,11 +532,19 @@ static int msm_serial_pending(struct udevice *dev, bool input)
 			   TX_FIFO_WC_MSK;
 }
 
+static bool msm_serial_is_connected(struct udevice *dev)
+{
+	struct msm_serial_data *priv = dev_get_priv(dev);
+
+	return priv->cable_connected;
+}
+
 static const struct dm_serial_ops msm_serial_ops = {
 	.putc = msm_serial_putc,
 	.pending = msm_serial_pending,
 	.getc = msm_serial_getc,
 	.setbrg = msm_serial_setbrg,
+	.is_connected = msm_serial_is_connected,
 };
 
 static int geni_set_oversampling(struct udevice *dev)

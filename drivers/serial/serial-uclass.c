@@ -470,6 +470,16 @@ int serial_getinfo(struct udevice *dev, struct serial_device_info *info)
 	return -EINVAL;
 }
 
+bool serial_is_connected(struct udevice *dev)
+{
+	struct dm_serial_ops *ops = serial_get_ops(dev);
+
+	if (ops->is_connected)
+		return ops->is_connected(dev);
+
+	return true;
+}
+
 void serial_stdio_init(void)
 {
 }
