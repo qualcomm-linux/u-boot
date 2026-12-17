@@ -793,17 +793,24 @@ static int qmp_combo_vreg_init(struct qmp_combo *qmp)
 	if (!qmp->vregs)
 		return -ENOMEM;
 
+	/* Supplies absent from the DT are skipped.
+	 * Only the ones found are kept and toggled.
+	 */
+	qmp->num_vregs = 0;
 	for (i = 0; i < num; i++) {
 		ret = device_get_supply_regulator(dev, cfg->vreg_list[i],
-						  &qmp->vregs[i]);
+						  &vreg);
+		if (ret == -ENOENT || ret == -ENODATA) {
+			dev_dbg(dev, "no %s, skipping\n", cfg->vreg_list[i]);
+			continue;
+		}
 		if (ret) {
 			dev_err(dev, "failed to get regulator %s: %d\n",
 				cfg->vreg_list[i], ret);
 			return ret;
 		}
+		qmp->vregs[qmp->num_vregs++] = vreg;
 	}
-
-	qmp->num_vregs = num;
 	return 0;
 }
 
