@@ -299,6 +299,13 @@ static u32 qcom_geni_serial_tx_empty(u64 base)
 	return !readl(base + SE_GENI_TX_FIFO_STATUS);
 }
 
+/*
+ * Long enough to let the UART hardware latch a genuine RX-line BREAK
+ * condition (which requires the line to be held low past a full character
+ * frame) before giving up and assuming the line is idle/connected.
+ */
+#define CABLE_DETECT_TIMEOUT_US	2000
+
 /**
  * qcom_geni_serial_is_cable_connected() - Check UART RX-line BREAK condition.
  * @base:	Pointer to the concerned serial engine.
@@ -306,17 +313,24 @@ static u32 qcom_geni_serial_tx_empty(u64 base)
  * A serial cable that is not connected leaves the RX line in a state that
  * the UART hardware reports as a BREAK condition that never ends, i.e.
  * S_GP_IRQ_2 (RX_BREAK_START) gets set without a following S_GP_IRQ_3
- * (RX_BREAK_END). This function checks the secondary sequencer IRQ status
- * for that pattern.
+ * (RX_BREAK_END). This function polls the secondary sequencer IRQ status
+ * for that pattern, since the BREAK condition takes hardware some time to
+ * latch after RX is enabled.
  *
  * Return: false, if no cable is connected, true otherwise.
  */
 static bool qcom_geni_serial_is_cable_connected(u64 base)
 {
-	u32 s_irq_status = readl(base + SE_GENI_S_IRQ_STATUS);
+	unsigned long timeout_us = CABLE_DETECT_TIMEOUT_US;
+	u32 s_irq_status;
 
-	if ((s_irq_status & S_GP_IRQ_2_EN) && !(s_irq_status & S_GP_IRQ_3_EN))
-		return false;
+	while (timeout_us) {
+		s_irq_status = readl(base + SE_GENI_S_IRQ_STATUS);
+		if (s_irq_status & S_GP_IRQ_2_EN)
+			return !!(s_irq_status & S_GP_IRQ_3_EN);
+		udelay(10);
+		timeout_us -= 10;
+	}
 
 	return true;
 }
@@ -478,6 +492,10 @@ static int msm_serial_getc(struct udevice *dev)
 	u32 m_irq_status;
 	u32 s_irq_status;
 
+	if (CONFIG_IS_ENABLED(MSM_GENI_SERIAL_CABLE_DETECT) &&
+	    !priv->cable_connected)
+		return 0;
+
 	writel(1 << S_OPCODE_SHIFT, priv->base + SE_GENI_S_CMD0);
 
 	qcom_geni_serial_poll_bit(dev, SE_GENI_M_IRQ_STATUS, M_SEC_IRQ_EN,
@@ -501,9 +519,14 @@ static int msm_serial_pending(struct udevice *dev, bool input)
 {
 	struct msm_serial_data *priv = dev_get_priv(dev);
 
-	if (input)
+	if (input) {
+		if (CONFIG_IS_ENABLED(MSM_GENI_SERIAL_CABLE_DETECT) &&
+		    !priv->cable_connected)
+			return 0;
+
 		return readl(priv->base + SE_GENI_RX_FIFO_STATUS) &
 			   RX_FIFO_WC_MSK;
+	}
 
 	return readl(priv->base + SE_GENI_TX_FIFO_STATUS) &
 			   TX_FIFO_WC_MSK;
