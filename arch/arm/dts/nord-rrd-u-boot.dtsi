@@ -146,6 +146,11 @@
 		bootph-all;
 	};
 
+	pmic-glink {
+		compatible = "qcom,pmic-glink";
+		orientation-gpios = <&tlmm 164 GPIO_ACTIVE_HIGH>;
+	};
+
 	smem {
 		compatible = "qcom,smem";
 		memory-region = <&smem_region>;
