@@ -55,6 +55,8 @@
 #define META_NODE_BOARD_SUBTYPE_STORAGE    "board-subtype-storage-type"
 #define META_NODE_BOARD_SUBTYPE_DDR_SIZE   "board-subtype-memory-size"
 #define META_NODE_SOFTSKU      "softsku"
+#define META_NODE_FEATURE_CODE "feature-code"
+#define META_NODE_PCODE        "pcode"
 
 /* Property names */
 #define PROP_OEM_ID            "oem-id"
@@ -64,6 +66,8 @@
 #define PROP_BOARDREV_ID       "boardrev-id"
 #define PROP_BOARD_SUBTYPE     "board-subtype"
 #define PROP_SOFTSKU_ID        "softsku-id"
+#define PROP_FEATURE_CODE_ID   "feature-code-id"
+#define PROP_PCODE_ID          "pcode-id"
 #define PROP_COMPATIBLE        "compatible"
 #define PROP_FDT               "fdt"
 #define PROP_DATA              "data"
@@ -385,6 +389,18 @@ static int process_node(enum node_process_type type,
 		match_values[0] = params->softsku_id;
 		log_type = "SoftSKU";
 		break;
+	case NODE_TYPE_FEATURE_CODE:
+		node_name = META_NODE_FEATURE_CODE;
+		prop_name = PROP_FEATURE_CODE_ID;
+		match_values[0] = params->feature_code;
+		log_type = "Feature Code";
+		break;
+	case NODE_TYPE_PCODE:
+		node_name = META_NODE_PCODE;
+		prop_name = PROP_PCODE_ID;
+		match_values[0] = params->pcode;
+		log_type = "Product Code";
+		break;
 	default:
 		return -EINVAL;
 	}
@@ -574,6 +590,12 @@ static int qcom_build_bucket_list(void *metadata,
 		     params, bucket_head);
 
 	process_node(NODE_TYPE_SOFTSKU, metadata, root_offset,
+		     params, bucket_head);
+
+	process_node(NODE_TYPE_FEATURE_CODE, metadata, root_offset,
+		     params, bucket_head);
+
+	process_node(NODE_TYPE_PCODE, metadata, root_offset,
 		     params, bucket_head);
 
 	ret = qcom_parse_vendor_dtbo(bucket_head);

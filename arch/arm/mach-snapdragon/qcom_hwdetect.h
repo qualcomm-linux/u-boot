@@ -20,6 +20,8 @@
  * @oem_variant_id: OEM variant ID
  * @foundry_id: Foundry ID
  * @softsku_id: Software SKU ID
+ * @feature_code: SoC feature code (e.g. SOCINFO_FC_AD)
+ * @pcode: SoC product code (e.g. SOCINFO_PCn(2))
  * @ddr_size_type: DDR size type (0-7)
  * @storage_type: Storage type (UFS/EMMC/NAND)
  *
@@ -34,6 +36,8 @@ struct qcom_hw_params {
 	u32 oem_variant_id;
 	u32 foundry_id;
 	u32 softsku_id;
+	u32 feature_code;
+	u32 pcode;
 	u32 ddr_size_type;
 	u32 storage_type;
 };
