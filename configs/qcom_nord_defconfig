@@ -13,6 +13,9 @@ CONFIG_DEFAULT_DEVICE_TREE="qcom/nord-rrd"
 
 CONFIG_QCOM_GENERATE_MBN=y
 
+# Large enough for "fastboot boot" of a full boot.img (not split like flash)
+CONFIG_FASTBOOT_BUF_SIZE=0x10000000
+
 # Address where U-Boot will be loaded
 CONFIG_TEXT_BASE=0xD8D00000
 
