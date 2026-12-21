@@ -396,7 +396,7 @@
 	};
 
 	chosen: chosen {
-		bootargs = "console_msg_format=syslog ftrace_dump_on_oops";
+		bootargs = "console_msg_format=syslog";
 	};
 
 	aliases {
@@ -955,6 +955,11 @@
 		nvmem-cell-names = "restart_reason";
 		};
 
+	mccc: syscon@300ba000 {
+		compatible = "syscon";
+		reg = <0x0 0x300ba000 0x0 0x54>;
+	};
+
 	gcc: clock-controller@100000 {
 		compatible = "qcom,echo-gcc", "syscon";
 		reg = <0x0 0x100000 0x0 0x1f4200>;
@@ -978,6 +983,7 @@
 			 <&pcie3_phy>,
 			 <&pcie0_phy QMP_PCIE_PIPE_CLK>,
 			 <0>;
+		qcom,mccc = <&mccc>;
 		#clock-cells = <1>;
 		#reset-cells = <1>;
 		#power-domain-cells = <1>;
@@ -2206,6 +2212,11 @@
 		diag_dload@c8 {
 			compatible = "qcom,msm-imem-diag-dload";
 			reg = <0x0 0xc8 0x0 0xc8>;
+		};
+
+		kaslr_offset@6d0 {
+			compatible = "qcom,msm-imem-kaslr_offset";
+			reg = <0x0 0x6d0 0x0 0xc>;
 		};
 
 		pil-reloc@94c {
@@ -3516,6 +3527,32 @@
 			};
 		};
 
+		pcie0_sleep_state: pcie0-sleep-state {
+			perst-pins {
+				pins = "gpio44";
+				function = "gpio";
+				drive-strength = <2>;
+				bias-disable;
+				output-low;
+			};
+
+			clkreq-pins {
+				pins = "gpio43";
+				function = "gpio";
+				drive-strength = <2>;
+				bias-disable;
+				input-enable;
+			};
+
+			wake-pins {
+				pins = "gpio42";
+				function = "gpio";
+				drive-strength = <2>;
+				bias-disable;
+				input-enable;
+			};
+		};
+
 		pcie1_default_state: pcie1-default-state {
 			perst-pins {
 				pins = "gpio125";
@@ -3536,6 +3573,32 @@
 				function = "gpio";
 				drive-strength = <2>;
 				bias-pull-up;
+			};
+		};
+
+		pcie1_sleep_state: pcie1-sleep-state {
+			perst-pins {
+				pins = "gpio125";
+				function = "gpio";
+				drive-strength = <2>;
+				bias-disable;
+				output-low;
+			};
+
+			clkreq-pins {
+				pins = "gpio124";
+				function = "gpio";
+				drive-strength = <2>;
+				bias-disable;
+				input-enable;
+			};
+
+			wake-pins {
+				pins = "gpio123";
+				function = "gpio";
+				drive-strength = <2>;
+				bias-disable;
+				input-enable;
 			};
 		};
 
@@ -3562,6 +3625,32 @@
 			};
 		};
 
+		pcie2_sleep_state: pcie2-sleep-state {
+			perst-pins {
+				pins = "gpio122";
+				function = "gpio";
+				drive-strength = <2>;
+				bias-disable;
+				output-low;
+			};
+
+			clkreq-pins {
+				pins = "gpio121";
+				function = "gpio";
+				drive-strength = <2>;
+				bias-disable;
+				input-enable;
+			};
+
+			wake-pins {
+				pins = "gpio120";
+				function = "gpio";
+				drive-strength = <2>;
+				bias-disable;
+				input-enable;
+			};
+		};
+
 		pcie3_default_state: pcie3-default-state {
 			perst-pins {
 				pins = "gpio105";
@@ -3585,7 +3674,136 @@
 			};
 		};
 
-	};
+		pcie3_sleep_state: pcie3-sleep-state {
+			perst-pins {
+				pins = "gpio105";
+				function = "gpio";
+				drive-strength = <2>;
+				bias-disable;
+				output-low;
+			};
+
+			clkreq-pins {
+				pins = "gpio65";
+				function = "gpio";
+				drive-strength = <2>;
+				bias-disable;
+				input-enable;
+			};
+
+			wake-pins {
+				pins = "gpio64";
+				function = "gpio";
+				drive-strength = <2>;
+				bias-disable;
+				input-enable;
+			};
+		};
+
+	qpic_cs_sleep: qpic_cs_sleep {
+			mux {
+				pins = "gpio101";
+				function = "ebi2_lcd";
+			};
+
+			config {
+				pins = "gpio101";
+				drive-strength = <2>; /* 2 mA */
+				bias-disable; /* NO pull */
+			};
+		};
+
+	 qpic_cs_active: qpic_cs_active {
+			mux {
+				pins = "gpio101";
+				function = "ebi2_lcd";
+			};
+
+			config {
+				pins = "gpio101";
+				drive-strength = <10>; /* 10 mA */
+				bias-disable; /* NO pull */
+			};
+		};
+
+		qpic_te_active: qpic_te_active {
+			mux {
+				pins = "gpio98";
+				function = "ebi2_lcd_te";
+			};
+
+			config {
+				pins = "gpio98";
+				drive-strength = <10>; /* 10 mA */
+				bias-disable; /* NO pull */
+			};
+		};
+
+		qpic_te_sleep: qpic_te_sleep {
+			mux {
+				pins = "gpio98";
+				function = "ebi2_lcd_te";
+			};
+
+			config {
+				pins = "gpio98";
+				drive-strength = <2>; /* 2 mA */
+				bias-disable; /* NO pull */
+			};
+		};
+
+		qpic_rs_active: qpic_rs_active {
+			mux {
+				pins = "gpio99";
+				function = "ebi2_lcd";
+			};
+
+			config {
+				pins = "gpio99";
+				drive-strength = <10>; /* 10 mA */
+				bias-disable; /* NO pull */
+			};
+		};
+
+		qpic_rs_sleep: qpic_rs_sleep {
+			mux {
+				pins = "gpio99";
+				function = "ebi2_lcd";
+			};
+
+			config {
+				pins = "gpio99";
+				drive-strength = <2>; /* 2 mA */
+				bias-disable; /* NO pull */
+			};
+		};
+
+		qpic_ad_active: qpic_ad_active {
+			mux {
+				pins = "gpio100";
+				function = "ebi2_a";
+			};
+
+			config {
+				pins = "gpio100";
+				drive-strength = <10>; /* 10 mA */
+			};
+		};
+
+
+		qpic_ad_sleep: qpic_ad_sleep {
+			mux {
+				pins = "gpio100";
+				function = "ebi2_a";
+			};
+
+			config {
+				pins = "gpio100";
+				drive-strength = <2>; /* 2 mA */
+				bias-disable; /* NO pull */
+			};
+		};
+};
 
 	clk_virt: interconnect-clk-virt {
 		compatible = "qcom,echo-clk-virt";
@@ -4048,12 +4266,6 @@
 			qcom,glinkpkt-edge = "mpss";
 			qcom,glinkpkt-ch-name = "DATA1";
 			qcom,glinkpkt-dev-name = "smd7";
-		};
-
-		qcom,glinkpkt-data4 {
-			qcom,glinkpkt-edge = "mpss";
-			qcom,glinkpkt-ch-name = "DATA4";
-			qcom,glinkpkt-dev-name = "smd8";
 		};
 
 		qcom,glinkpkt-data11 {
@@ -5752,6 +5964,7 @@
 
 		clocks = <&aoss_qmp>;
 		clock-names = "apb_pclk";
+		status = "disabled";
 	};
 
 	tpdm@113c0000 {
@@ -7323,28 +7536,6 @@
 		clock-names = "apb_pclk";
 	};
 
-	apsscc: syscon@17a80000 {
-		compatible = "syscon";
-		reg = <0x0 0x17aa0000 0x0 0x1c>;
-	};
-
-	mccc: syscon@300ba000 {
-		compatible = "syscon";
-		reg = <0x0 0x300ba000 0x0 0x54>;
-	};
-
-	debugcc: clock-controller@0 {
-		compatible = "qcom,echo-debugcc";
-		qcom,apsscc = <&apsscc>;
-		qcom,gcc = <&gcc>;
-		qcom,mccc = <&mccc>;
-		clocks = <&rpmhcc RPMH_CXO_CLK>,
-			 <&gcc 0>;
-		clock-names = "xo_clk_src",
-			      "gcc";
-		#clock-cells = <1>;
-	};
-
 	cpufreq_hw: cpufreq@17d91000 {
 		compatible = "qcom,echo-cpufreq-epss", "qcom,cpufreq-epss";
 		reg = <0x0 0x17d91000 0x0 0x1000>,
@@ -7415,6 +7606,11 @@
 
 		qcom,qpic-nand-v2-1-4;
 		qcom,boost_mode;
+
+		nvmem-cells = <&boot_config>;
+		nvmem-cell-names = "boot_conf";
+		qcom,boot_dev_bits = <4>;
+		qcom,nand_boot = <0 4 5>;
 
 		status = "disabled";
 	};
@@ -7491,8 +7687,9 @@
 
 		perst-gpios = <&tlmm 44 GPIO_ACTIVE_LOW>;
 
-		pinctrl-names = "default";
+		pinctrl-names = "default", "sleep";
 		pinctrl-0 = <&pcie0_default_state>;
+		pinctrl-1 = <&pcie0_sleep_state>;
 
 		iommu-map = <0x0 &apps_smmu 0x800 0x1>,
 			    <0x100 &apps_smmu 0x801 0x1>;
@@ -7620,8 +7817,9 @@
 
 		perst-gpios = <&tlmm 125 GPIO_ACTIVE_LOW>;
 
-		pinctrl-names = "default";
+		pinctrl-names = "default", "sleep";
 		pinctrl-0 = <&pcie1_default_state>;
+		pinctrl-1 = <&pcie1_sleep_state>;
 
 		iommu-map = <0x0 &apps_smmu 0x880 0x1>,
 			    <0x100 &apps_smmu 0x881 0x1>;
@@ -7693,7 +7891,7 @@
 		#address-cells = <3>;
 		#size-cells = <2>;
 		ranges = <0x01000000 0x0 0x00000000 0x0 0x60200000 0x0 0x100000>,
-			 <0x02000000 0x0 0x60300000 0x0 0x60300000 0x0 0x1d00000>;
+			 <0x02000000 0x0 0x60400000 0x0 0x60400000 0x0 0x1c00000>;
 		bus-range = <0x00 0xff>;
 
 		dma-coherent;
@@ -7751,8 +7949,9 @@
 
 		perst-gpios = <&tlmm 122 GPIO_ACTIVE_LOW>;
 
-		pinctrl-names = "default";
+		pinctrl-names = "default", "sleep";
 		pinctrl-0 = <&pcie2_default_state>;
+		pinctrl-1 = <&pcie2_sleep_state>;
 
 		iommu-map = <0x0 &apps_smmu 0x900 0x1>,
 			    <0x100 &apps_smmu 0x901 0x1>;
@@ -7882,8 +8081,9 @@
 
 		perst-gpios = <&tlmm 105 GPIO_ACTIVE_LOW>;
 
-		pinctrl-names = "default";
+		pinctrl-names = "default", "sleep";
 		pinctrl-0 = <&pcie3_default_state>;
+		pinctrl-1 = <&pcie3_sleep_state>;
 
 		iommu-map = <0x0 &apps_smmu 0x980 0x1>,
 			    <0x100 &apps_smmu 0x981 0x1>;

@@ -80,6 +80,30 @@
 };
 
 &sdhc_1 {
+	non-removable;
+	no-sd;
+	no-sdio;
+
+	vmmc-supply = <&ldo_3p3_0_g0>;
+	vqmmc-supply = <&vreg_l6b_1p8>;
+
+	status = "okay";
+
+	pinctrl-0 = <&sdc1_clk>, <&sdc1_cmd>, <&sdc1_data>, <&sdc1_rclk>;
+	pinctrl-1 = <&sdc1_clk_sleep>, <&sdc1_cmd_sleep>, <&sdc1_data_sleep>,
+			<&sdc1_rclk_sleep>;
+	pinctrl-names = "default", "sleep";
+
+	bus-width = <8>;
+	supports-cqe;
+	operating-points-v2 = <&sdhc1_opp_table>;
+
+	mmc-ddr-1_8v;
+	mmc-hs200-1_8v;
+	mmc-hs400-1_8v;
+	mmc-hs400-enhanced-strobe;
+	qcom,ice = <&ice_mmc>;
+
 	/*
 	 * qcom,echo-rpmh-clk has no U-Boot driver; strip the xo clock
 	 * so clk_get_bulk() does not fail resolving an unimplemented
@@ -90,6 +114,7 @@
 		 <&gcc GCC_SDCC1_APPS_CLK>;
 	clock-names = "iface", "core";
 
+	/* Must stay after the property is defined above. */
 	/delete-property/ mmc-hs400-enhanced-strobe;
 };
 
