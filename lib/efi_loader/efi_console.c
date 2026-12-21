@@ -17,9 +17,13 @@
 #include <efi_loader.h>
 #include <env.h>
 #include <log.h>
+#include <serial.h>
 #include <stdio_dev.h>
 #include <video_console.h>
+#include <asm/global_data.h>
 #include <linux/delay.h>
+
+DECLARE_GLOBAL_DATA_PTR;
 
 #define EFI_COUT_MODE_2 2
 #define EFI_MAX_COUT_MODE 3
@@ -371,7 +375,18 @@ void efi_setup_console_size(void)
 	if (IS_ENABLED(CONFIG_VIDEO))
 		ret = query_vidconsole(&rows, &cols);
 	if (ret) {
-		if (no_ansi)
+		/*
+		 * Querying the size over a serial line relies on a remote
+		 * terminal answering an ANSI escape sequence. If the serial
+		 * driver knows no cable/terminal is attached, that answer
+		 * can never arrive, so skip the query instead of waiting
+		 * out its timeout.
+		 */
+		bool serial_disconnected = CONFIG_IS_ENABLED(DM_SERIAL) &&
+			gd->cur_serial_dev &&
+			!serial_is_connected(gd->cur_serial_dev);
+
+		if (no_ansi || serial_disconnected)
 			ret = 0;
 		else
 			ret = query_console_serial(&rows, &cols);

@@ -265,6 +265,21 @@ struct dm_serial_ops {
 	 * @return 0 if OK, -ve on error
 	 */
 	int (*getinfo)(struct udevice *dev, struct serial_device_info *info);
+	/**
+	 * is_connected() - Check whether a remote terminal/host is attached
+	 *
+	 * This is optional and only meaningful for drivers that can sense a
+	 * real transport-level connection, e.g. a UART that detects a
+	 * disconnected debug cable through a sustained break condition.
+	 * Drivers that do not implement it are assumed to always be
+	 * connected, so callers must treat the absence of this op the same
+	 * as a true return value.
+	 *
+	 * @dev: Device pointer
+	 * @return true if connected or connection state is unknown, false
+	 * if known to be disconnected
+	 */
+	bool (*is_connected)(struct udevice *dev);
 };
 
 /**
@@ -321,6 +336,15 @@ int serial_setconfig(struct udevice *dev, uint config);
  * Return: 0 if OK, -ve on error
  */
 int serial_getinfo(struct udevice *dev, struct serial_device_info *info);
+
+/**
+ * serial_is_connected() - Check whether a remote terminal/host is attached
+ *
+ * @dev: Device pointer
+ * Return: true if connected or connection state is unknown, false if known
+ * to be disconnected
+ */
+bool serial_is_connected(struct udevice *dev);
 
 /**
  * fetch_baud_from_dtb() - Fetch the baudrate value from DT
