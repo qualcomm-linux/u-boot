@@ -32,13 +32,14 @@
 		emac0_mdc_inactive: emac0_mdc_inactive {
 			mux {
 				pins = "gpio94";
-				function = "eth0_mdc";
+				function = "gpio";
 			};
 
 			config {
 				pins = "gpio94";
-				bias-pull-down;
+				bias-disable;
 				drive-strength = <2>;
+				output-low;
 			};
 		};
 
@@ -58,13 +59,14 @@
 		emac0_mdio_inactive: emac0_mdio_inactive {
 			mux {
 				pins = "gpio95";
-				function = "eth0_mdio";
+				function = "gpio";
 			};
 
 			config {
 				pins = "gpio95";
-				bias-pull-down;
+				bias-disable;
 				drive-strength = <2>;
+				output-low;
 			};
 		};
 
@@ -72,25 +74,52 @@
 			mux {
 				pins = "gpio97";
 				function = "sgmii_phy_intr0_n";
-		};
+			};
 
 			config {
 				pins = "gpio97";
-				drive-strength = <8>; /* 8 mA */
-				bias-pull-up; /* NO PULL*/
+				drive-strength = <8>;
+				bias-pull-up;
 			};
 		};
 
 		emac0_pin_phy_intr_inactive: emac0_pin_phy_intr_inactive {
 			mux {
 				pins = "gpio97";
-				function = "sgmii_phy_intr0_n";
-		};
+				function = "gpio";
+			};
 
 			config {
 				pins = "gpio97";
-				drive-strength = <2>; /* 8 mA */
-				bias-pull-down; /* NO PULL*/
+				drive-strength = <2>;
+				bias-pull-down;
+			};
+		};
+
+		emac0_phy_reset_state_active: emac0_phy_reset_state_active {
+			mux {
+				pins = "gpio96";
+				function = "gpio";
+			};
+
+			config {
+				pins = "gpio96";
+				bias-pull-up;
+				drive-strength = <16>;
+			};
+		};
+
+		emac0_phy_reset_state_inactive: emac0_phy_reset_state_inactive {
+			mux {
+				pins = "gpio96";
+				function = "gpio";
+			};
+
+			config {
+				pins = "gpio96";
+				bias-disable;
+				drive-strength = <2>;
+				output-low;
 			};
 		};
 
@@ -110,13 +139,14 @@
 		emac1_mdc_inactive: emac_mdc_inactive {
 			mux {
 				pins = "gpio106";
-				function = "eth1_mdc";
+				function = "gpio";
 			};
 
 			config {
 				pins = "gpio106";
-				bias-pull-down;
+				bias-disable;
 				drive-strength = <2>;
+				output-low;
 			};
 		};
 
@@ -136,13 +166,14 @@
 		emac1_mdio_inactive: emac1_mdio_inactive {
 			mux {
 				pins = "gpio107";
-				function = "eth1_mdio";
+				function = "gpio";
 			};
 
 			config {
 				pins = "gpio107";
-				bias-pull-down;
+				bias-disable;
 				drive-strength = <2>;
+				output-low;
 			};
 		};
 
@@ -150,25 +181,52 @@
 			mux {
 				pins = "gpio109";
 				function = "sgmii_phy_intr1_n";
-		};
+			};
 
 			config {
 				pins = "gpio109";
-				drive-strength = <8>; /* 8 mA */
-				bias-pull-up; /* NO PULL*/
+				drive-strength = <8>;
+				bias-pull-up;
 			};
 		};
 
 		emac1_pin_phy_intr_inactive: emac1_pin_phy_intr_inactive {
 			mux {
 				pins = "gpio109";
-				function = "sgmii_phy_intr1_n";
-		};
+				function = "gpio";
+			};
 
 			config {
 				pins = "gpio109";
-				drive-strength = <2>; /* 8 mA */
-				bias-pull-down; /* NO PULL*/
+				drive-strength = <2>;
+				bias-pull-down;
+			};
+		};
+
+		emac1_phy_reset_state_active: emac1_phy_reset_state_active {
+			mux {
+				pins = "gpio108";
+				function = "gpio";
+			};
+
+			config {
+				pins = "gpio108";
+				bias-pull-up;
+				drive-strength = <16>;
+			};
+		};
+
+		emac1_phy_reset_state_inactive: emac1_phy_reset_state_inactive {
+			mux {
+				pins = "gpio108";
+				function = "gpio";
+			};
+
+			config {
+				pins = "gpio108";
+				bias-disable;
+				drive-strength = <2>;
+				output-low;
 			};
 		};
 
@@ -188,13 +246,14 @@
 		emac2_mdc_inactive: emac2_mdc_inactive {
 			mux {
 				pins = "gpio86";
-				function = "eth2_mdc";
+				function = "gpio";
 			};
 
 			config {
 				pins = "gpio86";
-				bias-pull-down;
+				bias-disable;
 				drive-strength = <2>;
+				output-low;
 			};
 		};
 
@@ -214,13 +273,14 @@
 		emac2_mdio_inactive: emac2_mdio_inactive {
 			mux {
 				pins = "gpio87";
-				function = "eth2_mdio";
+				function = "gpio";
 			};
 
 			config {
 				pins = "gpio87";
-				bias-pull-down;
+				bias-disable;
 				drive-strength = <2>;
+				output-low;
 			};
 		};
 
@@ -232,21 +292,21 @@
 
 			config {
 				pins = "gpio89";
-				drive-strength = <8>; /* 8 mA */
-				bias-pull-up; /* NO PULL*/
+				drive-strength = <8>;
+				bias-pull-up;
 			};
 		};
 
 		emac2_pin_phy_intr_inactive: emac2_pin_phy_intr_inactive {
 			mux {
 				pins = "gpio89";
-				function = "sgmii_phy_intr2_n";
+				function = "gpio";
 		};
 
 			config {
 				pins = "gpio89";
-				drive-strength = <2>; /* 8 mA */
-				bias-pull-down; /* NO PULL*/
+				drive-strength = <2>;
+				bias-pull-down;
 			};
 		};
 
@@ -291,38 +351,38 @@
 
 		speed-10 {
 			opp-level = <10>;
-			opp-avg-kBps = <2500 0>;
-			opp-peak-kBps = <2500 2500>;
+			opp-avg-kBps = <787500 0>;
+			opp-peak-kBps = <787500 787500>;
 		};
 
 		speed-100 {
 			opp-level = <100>;
-			opp-avg-kBps = <25000 0>;
-			opp-peak-kBps = <25000 25000>;
+			opp-avg-kBps = <787500 0>;
+			opp-peak-kBps = <787500 787500>;
 		};
 
 		speed-1000 {
 			opp-level = <1000>;
-			opp-avg-kBps = <250000 0>;
-			opp-peak-kBps = <250000 250000>;
+			opp-avg-kBps = <787500 0>;
+			opp-peak-kBps = <787500 787500>;
 		};
 
 		speed-2500 {
 			opp-level = <2500>;
-			opp-avg-kBps = <625000 0>;
-			opp-peak-kBps = <625000 625000>;
+			opp-avg-kBps = <787500 0>;
+			opp-peak-kBps = <787500 787500>;
 		};
 
 		speed-5000 {
 			opp-level = <5000>;
-			opp-avg-kBps = <1250000 0>;
-			opp-peak-kBps = <1250000 1250000>;
+			opp-avg-kBps = <787500 0>;
+			opp-peak-kBps = <787500 787500>;
 		};
 
 		speed-10000 {
 			opp-level = <10000>;
-			opp-avg-kBps = <2500000 0>;
-			opp-peak-kBps = <2500000 2500000>;
+			opp-avg-kBps = <1612000 0>;
+			opp-peak-kBps = <1612000 1612000>;
 		};
 	};
 
@@ -335,6 +395,8 @@
 		queue0 {
 			snps,dcb-algorithm;
 			snps,queue_depth = <16384>;
+			snps,rfd = <0x18>;
+			snps,rfa = <0x12>;
 		};
 
 		queue1 {
@@ -484,13 +546,15 @@
 				  "dma_tx7",
 				  "dma_tx8";
 		snps,axi-config = <&emac0_stmmac_axi_setup>;
-		pinctrl-names = "default","init";
+		pinctrl-names = "default", "inactive";
 		pinctrl-0 = <&emac0_mdc_active
 			     &emac0_mdio_active
-			     &emac0_pin_phy_intr_active>;
+			     &emac0_pin_phy_intr_active
+			     &emac0_phy_reset_state_active>;
 		pinctrl-1 = <&emac0_mdc_inactive
 			     &emac0_mdio_inactive
-			     &emac0_pin_phy_intr_inactive>;
+			     &emac0_pin_phy_intr_inactive
+			     &emac0_phy_reset_state_inactive>;
 
 		snps,tso;
 		snps,pbl = <32>;
@@ -524,6 +588,8 @@
 		queue0 {
 			snps,dcb-algorithm;
 			snps,queue_depth = <16384>;
+			snps,rfd = <0x18>;
+			snps,rfa = <0x12>;
 		};
 
 		queue1 {
@@ -615,7 +681,7 @@
 		snps,rdps = <0x5>;
 	};
 
-	emac1: qcom,emac1@0x22380000 {
+	emac1: qcom,emac1@22380000 {
 		compatible = "qcom,echo-ethqos", "snps,dwxgmac";
 		qcom,arm-smmu;
 		dma-coherent;
@@ -674,13 +740,15 @@
 				  "dma_tx7",
 				  "dma_tx8";
 		snps,axi-config = <&emac1_stmmac_axi_setup>;
-		pinctrl-names = "default","init";
+		pinctrl-names = "default", "inactive";
 		pinctrl-0 = <&emac1_mdc_active
 			     &emac1_mdio_active
-			     &emac1_pin_phy_intr_active>;
+			     &emac1_pin_phy_intr_active
+			     &emac1_phy_reset_state_active>;
 		pinctrl-1 = <&emac1_mdc_inactive
 			     &emac1_mdio_inactive
-			     &emac1_pin_phy_intr_inactive>;
+			     &emac1_pin_phy_intr_inactive
+			     &emac1_phy_reset_state_inactive>;
 
 		snps,tso;
 		snps,pbl = <32>;
@@ -715,6 +783,8 @@
 			snps,dcb-algorithm;
 			qcom,ipa_offload;
 			snps,queue_depth = <16384>;
+			snps,rfd = <0x18>;
+			snps,rfa = <0x12>;
 		};
 
 		queue1 {
@@ -806,7 +876,7 @@
 		snps,rdps = <0x5>;
 	};
 
-	emac2: qcom,emac2@0x22400000 {
+	emac2: qcom,emac2@22400000 {
 		compatible = "qcom,echo-ethqos", "snps,dwxgmac";
 		qcom,arm-smmu;
 		dma-coherent;
@@ -865,7 +935,7 @@
 				  "dma_tx7",
 				  "dma_tx8";
 		snps,axi-config = <&emac2_stmmac_axi_setup>;
-		pinctrl-names = "default","init";
+		pinctrl-names = "default", "inactive";
 		pinctrl-0 = <&emac2_mdc_active
 			     &emac2_mdio_active
 			     &emac2_pin_phy_intr_active

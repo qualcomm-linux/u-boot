@@ -174,7 +174,7 @@
 		#address-cells = <1>;
 		#size-cells = <1>;
 		dma-coherent;
-		qcom,board_id = <0x2004>;
+		qcom,board_id = <0x2014>;
 		qcom,wsi_index = <1>;
 		ports {
 			#address-cells = <1>;
