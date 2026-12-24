@@ -167,7 +167,7 @@ struct qmp_usb3_legacy_cfg {
 };
 
 static const char * const shikra_usb3_clk_l[] = {
-	"cfg_ahb", "ref", "com_aux",
+	"cfg_ahb", "ref", "aux",
 };
 
 static const struct qmp_usb3_legacy_cfg shikra_usb3phy_cfg = {
@@ -225,6 +225,7 @@ struct qmp_usb3_legacy {
 	struct reset_ctl_bulk resets;
 	struct udevice **vregs;
 	int num_vregs;
+	bool lane_flip;
 	const struct qmp_usb3_legacy_cfg *cfg;
 };
 
@@ -273,6 +274,9 @@ static u32 qmp_usb3_legacy_get_portselect(struct qmp_usb3_legacy *qmp)
 				val |= SW_PORTSELECT_VAL;
 		}
 	}
+
+	if (qmp->lane_flip)
+		val ^= SW_PORTSELECT_VAL;
 
 	return val;
 }
@@ -330,6 +334,19 @@ static int qmp_usb3_legacy_power_off(struct phy *phy)
 	qmp_usb3_legacy_quiesce(qmp);
 
 	return 0;
+}
+
+/*
+ * Toggle the Type-C lane (CC1/LaneA <-> CC2/LaneB) and re-initialise the PHY.
+ */
+static int qmp_usb3_legacy_configure(struct phy *phy, void *params)
+{
+	struct qmp_usb3_legacy *qmp = dev_get_priv(phy->dev);
+
+	qmp_usb3_legacy_power_off(phy);
+	qmp->lane_flip = !qmp->lane_flip;
+
+	return qmp_usb3_legacy_power_on(phy);
 }
 
 static void qmp_usb3_legacy_clk_disable_upto(struct qmp_usb3_legacy *qmp, int upto)
@@ -514,11 +531,12 @@ static int qmp_usb3_legacy_probe(struct udevice *dev)
 static struct phy_ops qmp_usb3_legacy_ops = {
 	.power_on = qmp_usb3_legacy_power_on,
 	.power_off = qmp_usb3_legacy_power_off,
+	.configure = qmp_usb3_legacy_configure,
 };
 
 static const struct udevice_id qmp_usb3_legacy_ids[] = {
 	{
-		.compatible = "qcom,shikra-qmp-usb3-phy",
+		.compatible = "qcom,shikra-qmp-usb3-dp-phy",
 		.data = (ulong)&shikra_usb3phy_cfg,
 	},
 	{ }
