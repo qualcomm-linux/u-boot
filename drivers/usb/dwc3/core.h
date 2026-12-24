@@ -897,6 +897,9 @@ struct dwc3 {
 	unsigned		is_fpga:1;
 	unsigned		needs_fifo_resize:1;
 	unsigned		pullups_connected:1;
+	/* retry once with PHY lane toggled on HS connect */
+	unsigned		usb3_lane_toggle:1;
+	unsigned		usb3_lane_toggled:1;
 	unsigned		resize_fifos:1;
 	unsigned		setup_packet_pending:1;
 	unsigned		start_config_issued:1;
