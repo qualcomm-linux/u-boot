@@ -114,6 +114,7 @@
 
 &usb_1 {
 	dr_mode = "peripheral";
+	u-boot,usb3-lane-toggle;
 
 	status = "okay";
 };
