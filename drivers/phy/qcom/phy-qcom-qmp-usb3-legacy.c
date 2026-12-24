@@ -167,7 +167,7 @@ struct qmp_usb3_legacy_cfg {
 };
 
 static const char * const shikra_usb3_clk_l[] = {
-	"cfg_ahb", "ref", "com_aux",
+	"cfg_ahb", "ref", "aux",
 };
 
 static const struct qmp_usb3_legacy_cfg shikra_usb3phy_cfg = {
@@ -514,11 +514,12 @@ static int qmp_usb3_legacy_probe(struct udevice *dev)
 static struct phy_ops qmp_usb3_legacy_ops = {
 	.power_on = qmp_usb3_legacy_power_on,
 	.power_off = qmp_usb3_legacy_power_off,
+	.configure = qmp_usb3_legacy_configure,
 };
 
 static const struct udevice_id qmp_usb3_legacy_ids[] = {
 	{
-		.compatible = "qcom,shikra-qmp-usb3-phy",
+		.compatible = "qcom,shikra-qmp-usb3-dp-phy",
 		.data = (ulong)&shikra_usb3phy_cfg,
 	},
 	{ }
