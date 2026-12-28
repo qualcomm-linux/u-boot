@@ -14,6 +14,7 @@
  */
 
 #include <cpu_func.h>
+#include <generic-phy.h>
 #include <log.h>
 #include <malloc.h>
 #include <dm.h>
@@ -2142,6 +2143,7 @@ static void dwc3_gadget_disconnect_interrupt(struct dwc3 *dwc)
 
 	dwc3_disconnect_gadget(dwc);
 	dwc->start_config_issued = false;
+	dwc->usb3_lane_toggled = false;
 
 	dwc->gadget.speed = USB_SPEED_UNKNOWN;
 	dwc->setup_packet_pending = false;
@@ -2235,6 +2237,27 @@ static void dwc3_gadget_conndone_interrupt(struct dwc3 *dwc)
 	reg = dwc3_readl(dwc->regs, DWC3_DSTS);
 	speed = reg & DWC3_DSTS_CONNECTSPD;
 	dwc->speed = speed;
+
+	/*
+	 * Some boards have no Type-C orientation source and use a fixed
+	 * SS PHY lane instead, which could be wrong and the link falls back
+	 * to High Speed. Toggle the PHY lane once, re-init the SS PHY and
+	 * reconnect; the host then re-enumerates.
+	 */
+	if (dwc->usb3_lane_toggle && !dwc->usb3_lane_toggled &&
+	    dwc->maximum_speed == USB_SPEED_SUPER &&
+	    speed == DWC3_DSTS_HIGHSPEED) {
+		struct phy phy;
+
+		dwc->usb3_lane_toggled = true;
+		if (!generic_phy_get_by_name(dwc->dev, "usb3-phy", &phy)) {
+			dev_info(dwc->dev, "connected at HS, toggling SS PHY lane\n");
+			dwc3_gadget_run_stop(dwc, false, false);
+			generic_phy_configure(&phy, NULL);
+			dwc3_gadget_run_stop(dwc, true, false);
+			return;
+		}
+	}
 
 	dwc3_update_ram_clk_sel(dwc, speed);
 

@@ -1142,6 +1142,7 @@ void dwc3_of_parse(struct dwc3 *dwc)
 				"snps,dis_enblslpm_quirk");
 	dwc->dis_u2_freeclk_exists_quirk = dev_read_bool(dev,
 				"snps,dis-u2-freeclk-exists-quirk");
+	dwc->usb3_lane_toggle = dev_read_bool(dev, "u-boot,usb3-lane-toggle");
 	dwc->tx_de_emphasis_quirk = dev_read_bool(dev,
 				"snps,tx_de_emphasis_quirk");
 	tmp = dev_read_u8_array_ptr(dev, "snps,tx_de_emphasis", 1);

@@ -158,16 +158,8 @@ struct qmp_usb3_legacy_cfg {
 	const struct qmp_phy_init_tbl *pcs_tbl;
 	int pcs_tbl_num;
 
-	/* clock names fetched by clk_get_by_name(); "pipe" is fetched separately */
-	const char * const *clk_list;
-	int num_clks;
-
 	const char * const *vreg_list;
 	int num_vregs;
-};
-
-static const char * const shikra_usb3_clk_l[] = {
-	"cfg_ahb", "ref", "com_aux",
 };
 
 static const struct qmp_usb3_legacy_cfg shikra_usb3phy_cfg = {
@@ -180,14 +172,8 @@ static const struct qmp_usb3_legacy_cfg shikra_usb3phy_cfg = {
 	.rx_tbl_num	= ARRAY_SIZE(qcm2290_usb3_rx_tbl),
 	.pcs_tbl	= qcm2290_usb3_pcs_tbl,
 	.pcs_tbl_num	= ARRAY_SIZE(qcm2290_usb3_pcs_tbl),
-	.clk_list	= shikra_usb3_clk_l,
-	.num_clks	= ARRAY_SIZE(shikra_usb3_clk_l),
 	.vreg_list	= NULL,
 	.num_vregs	= 0,
-};
-
-static const char * const talos_usb3_clk_l[] = {
-	"aux", "ref", "cfg_ahb",
 };
 
 static const char * const talos_usb3_vreg_l[] = {
@@ -204,8 +190,6 @@ static const struct qmp_usb3_legacy_cfg talos_usb3phy_cfg = {
 	.rx_tbl_num	= ARRAY_SIZE(qcm2290_usb3_rx_tbl),
 	.pcs_tbl	= qcm2290_usb3_pcs_tbl,
 	.pcs_tbl_num	= ARRAY_SIZE(qcm2290_usb3_pcs_tbl),
-	.clk_list	= talos_usb3_clk_l,
-	.num_clks	= ARRAY_SIZE(talos_usb3_clk_l),
 	.vreg_list	= talos_usb3_vreg_l,
 	.num_vregs	= ARRAY_SIZE(talos_usb3_vreg_l),
 };
@@ -225,6 +209,7 @@ struct qmp_usb3_legacy {
 	struct reset_ctl_bulk resets;
 	struct udevice **vregs;
 	int num_vregs;
+	bool lane_flip;
 	const struct qmp_usb3_legacy_cfg *cfg;
 };
 
@@ -273,6 +258,9 @@ static u32 qmp_usb3_legacy_get_portselect(struct qmp_usb3_legacy *qmp)
 				val |= SW_PORTSELECT_VAL;
 		}
 	}
+
+	if (qmp->lane_flip)
+		val ^= SW_PORTSELECT_VAL;
 
 	return val;
 }
@@ -332,6 +320,19 @@ static int qmp_usb3_legacy_power_off(struct phy *phy)
 	return 0;
 }
 
+/*
+ * Toggle the Type-C lane (CC1/LaneA <-> CC2/LaneB) and re-initialise the PHY.
+ */
+static int qmp_usb3_legacy_configure(struct phy *phy, void *params)
+{
+	struct qmp_usb3_legacy *qmp = dev_get_priv(phy->dev);
+
+	qmp_usb3_legacy_power_off(phy);
+	qmp->lane_flip = !qmp->lane_flip;
+
+	return qmp_usb3_legacy_power_on(phy);
+}
+
 static void qmp_usb3_legacy_clk_disable_upto(struct qmp_usb3_legacy *qmp, int upto)
 {
 	int i;
@@ -342,10 +343,16 @@ static void qmp_usb3_legacy_clk_disable_upto(struct qmp_usb3_legacy *qmp, int up
 
 static int qmp_usb3_legacy_clk_init(struct qmp_usb3_legacy *qmp)
 {
-	const struct qmp_usb3_legacy_cfg *cfg = qmp->cfg;
 	struct udevice *dev = qmp->dev;
-	int num = cfg->num_clks;
-	int i, ret;
+	bool have_pipe = false;
+	const char *name;
+	int num, i, ret;
+
+	num = dev_read_string_count(dev, "clock-names");
+	if (num < 1) {
+		dev_err(dev, "missing clock-names: %d\n", num);
+		return -EINVAL;
+	}
 
 	qmp->clks = devm_kcalloc(dev, num, sizeof(*qmp->clks), GFP_KERNEL);
 	if (!qmp->clks)
@@ -354,32 +361,49 @@ static int qmp_usb3_legacy_clk_init(struct qmp_usb3_legacy *qmp)
 	qmp->num_clks = 0;
 
 	for (i = 0; i < num; i++) {
-		ret = clk_get_by_name(dev, cfg->clk_list[i], &qmp->clks[i]);
-		if (ret) {
-			dev_err(dev, "failed to get %s clock: %d\n",
-				cfg->clk_list[i], ret);
-			qmp_usb3_legacy_clk_disable_upto(qmp, i);
-			return ret;
+		ret = dev_read_string_index(dev, "clock-names", i, &name);
+		if (ret < 0) {
+			dev_err(dev, "failed to read clock-names[%d]: %d\n", i, ret);
+			goto err;
 		}
 
-		ret = clk_enable(&qmp->clks[i]);
-		if (ret) {
-			dev_err(dev, "failed to enable %s clock: %d\n",
-				cfg->clk_list[i], ret);
-			qmp_usb3_legacy_clk_disable_upto(qmp, i);
-			return ret;
+		if (!strcmp(name, "pipe")) {
+			ret = clk_get_by_index(dev, i, &qmp->pipe_clk);
+			if (ret) {
+				dev_err(dev, "failed to get pipe clock: %d\n", ret);
+				goto err;
+			}
+			have_pipe = true;
+			continue;
 		}
+
+		ret = clk_get_by_index(dev, i, &qmp->clks[qmp->num_clks]);
+		if (ret) {
+			dev_err(dev, "failed to get %s clock: %d\n", name, ret);
+			goto err;
+		}
+
+		ret = clk_enable(&qmp->clks[qmp->num_clks]);
+		if (ret) {
+			dev_err(dev, "failed to enable %s clock: %d\n", name, ret);
+			goto err;
+		}
+		qmp->num_clks++;
 	}
-	qmp->num_clks = num;
 
-	ret = clk_get_by_name(dev, "pipe", &qmp->pipe_clk);
-	if (ret) {
-		dev_err(dev, "failed to get pipe clock: %d\n", ret);
-		qmp_usb3_legacy_clk_disable_upto(qmp, qmp->num_clks);
-		return ret;
+	if (!have_pipe) {
+		dev_err(dev, "missing pipe clock\n");
+		ret = -EINVAL;
+		goto err;
 	}
 
 	return 0;
+
+err:
+	qmp_usb3_legacy_clk_disable_upto(qmp, qmp->num_clks);
+	qmp->num_clks = 0;
+
+	return ret;
 }
 
 static int qmp_usb3_legacy_vreg_init(struct qmp_usb3_legacy *qmp)
@@ -514,11 +538,12 @@ static int qmp_usb3_legacy_probe(struct udevice *dev)
 static struct phy_ops qmp_usb3_legacy_ops = {
 	.power_on = qmp_usb3_legacy_power_on,
 	.power_off = qmp_usb3_legacy_power_off,
+	.configure = qmp_usb3_legacy_configure,
 };
 
 static const struct udevice_id qmp_usb3_legacy_ids[] = {
 	{
-		.compatible = "qcom,shikra-qmp-usb3-phy",
+		.compatible = "qcom,shikra-qmp-usb3-dp-phy",
 		.data = (ulong)&shikra_usb3phy_cfg,
 	},
 	{ }
