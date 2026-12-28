@@ -187,6 +187,11 @@ config PHY_MARVELL_10G
 	help
 	  Support for the Marvell Alaska MV88X3310 and compatible PHYs.
 
+config PHY_QCOM_QCA81XX
+	bool "Qualcomm QCA81xx 10G PHY support"
+	help
+	  Support for the Qualcomm/Atheros QCA81xx family 10G Ethernet PHYs.
+
 source "drivers/net/phy/mediatek/Kconfig"
 
 source "drivers/net/phy/airoha/Kconfig"
