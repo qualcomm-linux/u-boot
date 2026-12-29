@@ -259,61 +259,271 @@ static int check_and_set_vm_data(struct boot_param_list *pboot_param_list_ptr)
 }
 
 /**
+ * in_fragment() - check whether an overlay path refers to a fragment
+ * @path: "/<fragment>/..." node path or "/<fragment>:<prop>:<offset>" fixup
+ * @frag: fragment node name
+ *
+ * Return: true if @path points into fragment @frag.
+ */
+static bool in_fragment(const char *path, const char *frag)
+{
+	size_t len = strlen(frag);
+
+	return path[0] == '/' && !strncmp(path + 1, frag, len) &&
+	       (path[len + 1] == '/' || path[len + 1] == ':');
+}
+
+/**
+ * build_fragment_overlay() - extract a single fragment as its own overlay
+ * @dtbo: hypervisor-supplied overlay (read only)
+ * @ovl: output buffer
+ * @size: size of @ovl
+ * @frag: name of the fragment to keep
+ *
+ * Copies @dtbo into @ovl, then drops every other fragment along with the
+ * __symbols__, __fixups__ and __local_fixups__ entries that point into
+ * them. libfdt rejects an overlay whose metadata references a missing
+ * fragment, so all three have to be filtered.
+ *
+ * Return: 0 on success, negative libfdt error otherwise.
+ */
+static int build_fragment_overlay(const void *dtbo, void *ovl, int size,
+				  const char *frag)
+{
+	const char *name, *val, *p, *end;
+	int node, prop, parent, off, len, out, ret;
+	char *buf;
+
+	ret = fdt_open_into(dtbo, ovl, size);
+	if (ret)
+		return ret;
+
+	fdt_for_each_subnode(node, dtbo, 0) {
+		name = fdt_get_name(dtbo, node, NULL);
+		if (!name || !strncmp(name, "__", 2) || !strcmp(name, frag))
+			continue;
+		off = fdt_subnode_offset(ovl, 0, name);
+		if (off >= 0) {
+			ret = fdt_del_node(ovl, off);
+			if (ret)
+				return ret;
+		}
+	}
+
+	parent = fdt_path_offset(dtbo, "/__local_fixups__");
+	if (parent >= 0) {
+		fdt_for_each_subnode(node, dtbo, parent) {
+			name = fdt_get_name(dtbo, node, NULL);
+			if (!name || !strcmp(name, frag))
+				continue;
+			off = fdt_path_offset(ovl, "/__local_fixups__");
+			if (off >= 0)
+				off = fdt_subnode_offset(ovl, off, name);
+			if (off >= 0) {
+				ret = fdt_del_node(ovl, off);
+				if (ret)
+					return ret;
+			}
+		}
+	}
+
+	parent = fdt_path_offset(dtbo, "/__symbols__");
+	if (parent >= 0) {
+		fdt_for_each_property_offset(prop, dtbo, parent) {
+			val = fdt_getprop_by_offset(dtbo, prop, &name, &len);
+			if (!val || !name ||
+			    (len > 0 && !val[len - 1] && in_fragment(val, frag)))
+				continue;
+			off = fdt_path_offset(ovl, "/__symbols__");
+			if (off >= 0) {
+				ret = fdt_delprop(ovl, off, name);
+				if (ret)
+					return ret;
+			}
+		}
+	}
+
+	parent = fdt_path_offset(dtbo, "/__fixups__");
+	if (parent < 0)
+		return 0;
+
+	fdt_for_each_property_offset(prop, dtbo, parent) {
+		val = fdt_getprop_by_offset(dtbo, prop, &name, &len);
+		if (!val || !name || len <= 0)
+			continue;
+
+		buf = malloc(len);
+		if (!buf)
+			return -FDT_ERR_NOSPACE;
+
+		/* Keep only the stringlist entries that target @frag */
+		out = 0;
+		end = val + len;
+		for (p = val; p < end; p += strnlen(p, end - p) + 1) {
+			int slen = strnlen(p, end - p);
+
+			if (p + slen == end)
+				break;	/* not NUL-terminated */
+			if (in_fragment(p, frag)) {
+				memcpy(buf + out, p, slen + 1);
+				out += slen + 1;
+			}
+		}
+
+		off = fdt_path_offset(ovl, "/__fixups__");
+		if (off < 0)
+			ret = off;
+		else if (out)
+			ret = fdt_setprop(ovl, off, name, buf, out);
+		else
+			ret = fdt_delprop(ovl, off, name);
+		free(buf);
+		if (ret)
+			return ret;
+	}
+
+	return 0;
+}
+
+/**
+ * try_apply_overlay() - apply an overlay to a scratch copy of the base FDT
+ * @fdt: base FDT, updated only if the overlay applies cleanly
+ * @work: scratch buffer of @fdt_size bytes
+ * @fdt_size: total size of @fdt
+ * @ovl: scratch buffer of @dtbo_size bytes for the overlay copy
+ * @dtbo: hypervisor-supplied overlay (read only)
+ * @dtbo_size: total size of @dtbo
+ * @frag: apply only this fragment, or NULL for the whole overlay
+ *
+ * fdt_overlay_apply() modifies the overlay and, on failure, leaves the
+ * base tree in an undefined state. Work on copies of both and commit to
+ * @fdt only on success.
+ *
+ * Return: 0 on success, negative libfdt error otherwise.
+ */
+static int try_apply_overlay(void *fdt, void *work, int fdt_size, void *ovl,
+			     const void *dtbo, int dtbo_size, const char *frag)
+{
+	int ret;
+
+	if (frag)
+		ret = build_fragment_overlay(dtbo, ovl, dtbo_size, frag);
+	else
+		ret = fdt_open_into(dtbo, ovl, dtbo_size);
+	if (ret)
+		return ret;
+
+	ret = fdt_open_into(fdt, work, fdt_size);
+	if (ret)
+		return ret;
+
+	ret = fdt_overlay_apply(work, ovl);
+	if (ret)
+		return ret;
+
+	return fdt_move(work, fdt, fdt_size);
+}
+
+/**
  * add_overlay_fdt() - Adds overlay FDT to base FDT.
  * @fdt_ptr: A pointer to the device tree header.
  * @dtbo_base_addr_ptr: The address of the new entry.
  *
- * Return: true if the operation is successful, false otherwise.
+ * The hypervisor DTBO carries several fragments: the /hypervisor node,
+ * plus fixups for existing nodes such as rmlog-address/rmlog-size on
+ * &qcom_tzlog (the Resource Manager log buffer), the watchdog, arch timer
+ * and SCM nodes. Apply the whole overlay, as ABL does. If that fails
+ * (e.g. one fragment targets a node this kernel DT doesn't have), fall
+ * back to applying each fragment on its own so one bad fragment doesn't
+ * cost the rest.
+ *
+ * Return: true if at least part of the overlay was applied.
  */
 static bool add_overlay_fdt(struct fdt_header *fdt_ptr, void *dtbo_base_addr_ptr)
 {
-	int ret;
-	u32 hyp_offset;
-	u32 dtbo_size;
+	const void *dtbo = dtbo_base_addr_ptr;
+	void *work = NULL, *ovl = NULL;
+	int ret, node, fdt_size, dtbo_size;
+	int applied = 0, failed = 0;
+	const char *name;
 
 	/*
 	 * dtbo_base_addr_ptr is a physical address from the hypervisor's
 	 * primary_vm_info, in the same unmapped carve-out as hyp_info
 	 * (see get_vm_data()) - map it before touching the FDT header.
 	 */
-	map_unmapped_region((phys_addr_t)(uintptr_t)dtbo_base_addr_ptr, SZ_4K);
+	map_unmapped_region((phys_addr_t)(uintptr_t)dtbo, SZ_4K);
 
-	dtbo_size = fdt_totalsize(dtbo_base_addr_ptr);
+	ret = fdt_check_header(dtbo);
+	if (ret) {
+		log_err("hypervisor_fixup: bad DTBO header at %p: %s\n", dtbo,
+			fdt_strerror(ret));
+		return false;
+	}
+
+	dtbo_size = fdt_totalsize(dtbo);
 
 	log_debug("hypervisor_fixup: applying DTBO overlay, base=0x%p size=0x%x\n",
-		  dtbo_base_addr_ptr, dtbo_size);
+		  dtbo, dtbo_size);
 
 	/* Now that the real size is known, ensure the whole overlay is mapped */
-	map_unmapped_region((phys_addr_t)(uintptr_t)dtbo_base_addr_ptr, dtbo_size);
+	map_unmapped_region((phys_addr_t)(uintptr_t)dtbo, dtbo_size);
 
-	ret = fdt_increase_size(fdt_ptr, dtbo_size);
-	log_debug("%s: fdt increase size proccessed result- %d\n",
-		  __func__, ret);
+	/*
+	 * Stay within the blob's current totalsize. boot_relocate_fdt()
+	 * sized it to its LMB allocation (DTB + CONFIG_SYS_FDT_PAD), which
+	 * may end right below the 4 GiB boundary; growing it with
+	 * fdt_increase_size() would claim memory past that allocation, and
+	 * copying the blob would then fault on unmapped memory.
+	 */
+	fdt_size = fdt_totalsize(fdt_ptr);
 
-	hyp_offset = fdt_path_offset(dtbo_base_addr_ptr,
-				     "/fragment@0/__overlay__");
-	if (hyp_offset < 0) {
-		log_err("Error getting overlay offset: %d\n", hyp_offset);
-		return false;
+	work = malloc(fdt_size);
+	ovl = malloc(dtbo_size);
+	if (!work || !ovl) {
+		log_err("hypervisor_fixup: out of memory\n");
+		goto out;
 	}
 
-	log_debug("%s: Hyp fdt offset- %d\n", __func__, hyp_offset);
-
-	log_debug("%s: Before Overlay Fdt@0x%p | %u - 0x%x\n", __func__,
-		  fdt_ptr, fdt_totalsize(fdt_ptr), fdt_totalsize(fdt_ptr));
-
-	ret = fdt_overlay_apply_node(fdt_ptr, 0, dtbo_base_addr_ptr,
-				     hyp_offset);
-	if (ret != 0) {
-		log_err("HypDtFixupEventNotifyFunc: fdt_overlay_apply failed Ret: %d\n",
-			ret);
-		return false;
+	ret = try_apply_overlay(fdt_ptr, work, fdt_size, ovl, dtbo, dtbo_size,
+				NULL);
+	if (!ret) {
+		applied = 1;
+		goto out;
 	}
 
-	log_debug("hypervisor_fixup: DTBO overlay applied successfully, new fdt size=0x%x\n",
+	log_warning("hypervisor_fixup: DTBO overlay failed (%s)%s, applying fragments individually\n",
+		    fdt_strerror(ret),
+		    ret == -FDT_ERR_NOSPACE ? ", increase CONFIG_SYS_FDT_PAD" :
+		    fdt_path_offset(fdt_ptr, "/__symbols__") < 0 ?
+		    ", base FDT has no /__symbols__" : "");
+
+	fdt_for_each_subnode(node, dtbo, 0) {
+		name = fdt_get_name(dtbo, node, NULL);
+		if (!name || !strncmp(name, "__", 2) ||
+		    fdt_subnode_offset(dtbo, node, "__overlay__") < 0)
+			continue;
+
+		ret = try_apply_overlay(fdt_ptr, work, fdt_size, ovl, dtbo,
+					dtbo_size, name);
+		if (ret) {
+			log_warning("hypervisor_fixup: skipping DTBO %s: %s\n",
+				    name, fdt_strerror(ret));
+			failed++;
+		} else {
+			applied++;
+		}
+	}
+
+out:
+	free(ovl);
+	free(work);
+
+	log_debug("hypervisor_fixup: DTBO overlay %s (%d fragment(s) skipped), fdt size=0x%x\n",
+		  applied ? "applied" : "failed", failed,
 		  fdt_totalsize(fdt_ptr));
 
-	return true;
+	return applied > 0;
 }
 
 /**
