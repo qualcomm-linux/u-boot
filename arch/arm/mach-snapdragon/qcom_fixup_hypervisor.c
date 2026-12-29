@@ -111,24 +111,25 @@ static void map_unmapped_region(phys_addr_t addr, u64 size)
  */
 static void smc_wrapper_call(u32 *regs_ptr)
 {
-	asm volatile("ldr x0, %0\n"
-		     "ldr x1, %1\n"
-		     "ldr x2, %2\n"
-		     "ldr x3, %3\n"
-		     "ldr x4, %4\n"
-		     "ldr x5, %5\n"
-		     "ldr x6, %6\n"
-		     "smc     #0\n"
-		     "str x0, %0\n"
-		     "str x1, %1\n"
-		     "str x2, %2\n"
-		     "str x3, %3\n"
-		     : "+m"(regs_ptr[0]), "+m"(regs_ptr[1]),
-		     "+m"(regs_ptr[2]), "+m"(regs_ptr[3])
-		     : "m"(regs_ptr[4]), "m"(regs_ptr[5]), "m"(regs_ptr[6])
-		     : "x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8",
-		     "x9", "x10",
-		     "x11", "x12", "x13", "x14", "x15", "x16", "x17");
+	register u64 x0 asm("x0") = regs_ptr[0];
+	register u64 x1 asm("x1") = regs_ptr[1];
+	register u64 x2 asm("x2") = regs_ptr[2];
+	register u64 x3 asm("x3") = regs_ptr[3];
+	register u64 x4 asm("x4") = regs_ptr[4];
+	register u64 x5 asm("x5") = regs_ptr[5];
+	register u64 x6 asm("x6") = regs_ptr[6];
+
+	asm volatile("smc #0"
+		     : "+r"(x0), "+r"(x1), "+r"(x2), "+r"(x3),
+		       "+r"(x4), "+r"(x5), "+r"(x6)
+		     :
+		     : "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14",
+		       "x15", "x16", "x17", "memory");
+
+	regs_ptr[0] = x0;
+	regs_ptr[1] = x1;
+	regs_ptr[2] = x2;
+	regs_ptr[3] = x3;
 }
 
 /**
